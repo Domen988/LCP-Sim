@@ -1,0 +1,386 @@
+{
+  "inputs": {
+    "panel_w": 1.46,
+    "panel_l": 1.46,
+    "panel_t": 0.15,
+    "pivot_depth": 0.38,
+    "pitch_x": 1.7,
+    "pitch_y": 1.7,
+    "field_spacing_x": 2.3,
+    "field_spacing_y": 2.4,
+    "plant_rotation": 5.35,
+    "min_elevation": 15.0,
+    "clearances": [
+      0.0,
+      0.05,
+      0.1
+    ],
+    "el_min": 60.0,
+    "dense_step_s": 5,
+    "sun_source": "repo CSV ephemeris Jul-2025..Mar-2026 (UTC), 1 min, direction-interpolated to 5 s; pvlib cross-check"
+  },
+  "el_filter_proof": {
+    "min_clash_el_for_1.70m_c0cm": 80.08173060540186,
+    "min_clash_el_for_1.70m_c5cm": 75.16153596637507,
+    "min_clash_el_for_1.70m_c10cm": 68.2809426404356
+  },
+  "max_sun_elevation_deg": 87.6669,
+  "max_sun_elevation_time_sast": "2025-12-21 12:11:00+02:00",
+  "annual_dni_kwh_m2": 2285.421504612427,
+  "A_baseline": {
+    "0cm": {
+      "clash_hours": 31.602777777777778,
+      "clash_days": 85,
+      "first_day": "2025-11-09",
+      "last_day": "2026-02-01",
+      "max_min_per_day": 41.25,
+      "dni_kwh_m2": 18.81842074160353,
+      "dni_share_pct": 0.8234113796349725,
+      "by_neighbour_hours": {
+        "Y": 27.052777777777777,
+        "X": 25.480555555555554
+      },
+      "min_clash_sun_el": 80.09925600097264
+    },
+    "5cm": {
+      "clash_hours": 64.4875,
+      "clash_days": 115,
+      "first_day": "2025-10-25",
+      "last_day": "2026-02-16",
+      "max_min_per_day": 70.41666666666667,
+      "dni_kwh_m2": 38.702381115372965,
+      "dni_share_pct": 1.6934460902404218,
+      "by_neighbour_hours": {
+        "Y": 53.519444444444446,
+        "X": 50.25972222222222
+      },
+      "min_clash_sun_el": 75.2784
+    },
+    "10cm": {
+      "clash_hours": 121.01666666666667,
+      "clash_days": 153,
+      "first_day": "2025-10-06",
+      "last_day": "2026-03-07",
+      "max_min_per_day": 112.08333333333333,
+      "dni_kwh_m2": 73.20544174857932,
+      "dni_share_pct": 3.2031483733235397,
+      "by_neighbour_hours": {
+        "Y": 96.50694444444444,
+        "X": 89.41527777777777
+      },
+      "min_clash_sun_el": 68.36144542018371
+    }
+  },
+  "A_baseline_overlap_m": {
+    "along_line": 0.36996742910517444,
+    "inplane": 0.26242446968147637,
+    "pen3d": 0.10108992726439842,
+    "inplane_time": "2026-01-15 11:58:25+02:00",
+    "inplane_sun_az": 50.13562754169172,
+    "inplane_sun_el": 82.86896511792547,
+    "inplane_neighbour": "Y"
+  },
+  "A_overlap_days": {
+    "days_with_overlap": 85,
+    "days_max_overlap_le_20cm": 22,
+    "days_max_overlap_gt_20cm": 63
+  },
+  "A_windows_5cm": {
+    "2025-11-21": [
+      {
+        "start": "2025-11-21 11:04:10+02:00",
+        "end": "2025-11-21 11:43:15+02:00",
+        "minutes": 39.166666666666664,
+        "sun_az_start": 67.96711243199518,
+        "sun_az_end": 31.94515040552543,
+        "sun_el_min": 76.25410790296661,
+        "sun_el_max": 83.26439712364412
+      },
+      {
+        "start": "2025-11-21 12:08:00+02:00",
+        "end": "2025-11-21 12:34:40+02:00",
+        "minutes": 26.75,
+        "sun_az_start": 338.5216,
+        "sun_az_end": 302.7365726061378,
+        "sun_el_min": 79.86281090463497,
+        "sun_el_max": 83.83129999999997
+      }
+    ],
+    "2025-12-21": [
+      {
+        "start": "2025-12-21 11:46:05+02:00",
+        "end": "2025-12-21 12:04:10+02:00",
+        "minutes": 18.166666666666668,
+        "sun_az_start": 68.6246495942274,
+        "sun_az_end": 32.60212592284161,
+        "sun_el_min": 83.95248085496999,
+        "sun_el_max": 87.24271403509373
+      },
+      {
+        "start": "2025-12-21 12:14:45+02:00",
+        "end": "2025-12-21 12:26:15+02:00",
+        "minutes": 11.583333333333334,
+        "sun_az_start": 337.97596909380655,
+        "sun_az_end": 302.50141063882324,
+        "sun_el_min": 85.75638254116991,
+        "sun_el_max": 87.48859810127855
+      }
+    ],
+    "2026-01-21": [
+      {
+        "start": "2026-01-21 11:28:20+02:00",
+        "end": "2026-01-21 12:08:15+02:00",
+        "minutes": 40.0,
+        "sun_az_start": 67.98321192722713,
+        "sun_az_end": 31.917030422926484,
+        "sun_el_min": 75.93821415389877,
+        "sun_el_max": 83.08775756639884
+      },
+      {
+        "start": "2026-01-21 12:33:35+02:00",
+        "end": "2026-01-21 13:01:00+02:00",
+        "minutes": 27.5,
+        "sun_az_start": 338.60758481857084,
+        "sun_az_end": 302.75213759999997,
+        "sun_el_min": 79.57962114000003,
+        "sun_el_max": 83.6622324629279
+      }
+    ],
+    "2026-02-05": [
+      {
+        "start": "2026-02-05 11:54:30+02:00",
+        "end": "2026-02-05 12:00:25+02:00",
+        "minutes": 6.0,
+        "sun_az_start": 38.49727849381398,
+        "sun_az_end": 32.75981326602601,
+        "sun_el_min": 77.60189060721386,
+        "sun_el_max": 78.3775801800766
+      },
+      {
+        "start": "2026-02-05 12:43:00+02:00",
+        "end": "2026-02-05 12:50:50+02:00",
+        "minutes": 7.916666666666667,
+        "sun_az_start": 337.924185,
+        "sun_az_end": 328.9834460535335,
+        "sun_el_min": 78.56355349327046,
+        "sun_el_max": 79.35522129000002
+      }
+    ]
+  },
+  "B_uniform": {
+    "0cm": {
+      "min_pitch_m": 2.0699674291051746,
+      "factor": 1.217627899473632,
+      "increase_cm": 36.99674291051747,
+      "worst_time_sast": "2025-12-02 11:42:55+02:00",
+      "worst_sun_az": 50.205814999937324,
+      "worst_sun_el": 84.25350381291581,
+      "worst_local_az": 44.85581499993732,
+      "all_azimuth_bound_m": 2.064751801064719,
+      "area_per_panel_m2": 4.284765157556286
+    },
+    "5cm": {
+      "min_pitch_m": 2.14433407035407,
+      "factor": 1.2613729825612177,
+      "increase_cm": 44.433407035406994,
+      "worst_time_sast": "2026-01-16 11:57:30+02:00",
+      "worst_sun_az": 50.58655782830739,
+      "worst_sun_el": 82.5237594973348,
+      "worst_local_az": 45.23655782830739,
+      "all_azimuth_bound_m": 2.1354624791833734,
+      "area_per_panel_m2": 4.598168605281253
+    },
+    "10cm": {
+      "min_pitch_m": 2.2195482716549417,
+      "factor": 1.3056166303852599,
+      "increase_cm": 51.95482716549418,
+      "worst_time_sast": "2026-01-21 11:54:00+02:00",
+      "worst_sun_az": 50.72432532,
+      "worst_sun_el": 80.94701088000002,
+      "worst_local_az": 45.37432532,
+      "all_azimuth_bound_m": 2.2061731573020285,
+      "area_per_panel_m2": 4.926394530206439
+    }
+  },
+  "B_axis_requirements": {
+    "0cm": {
+      "px_min": 2.069176524385721,
+      "py_min": 2.0699674291051746
+    },
+    "5cm": {
+      "px_min": 2.14433407035407,
+      "py_min": 2.1438722689597065
+    },
+    "10cm": {
+      "px_min": 2.2195482716549417,
+      "py_min": 2.219196844081394
+    }
+  },
+  "C_x_only": {
+    "5cm": {
+      "min_clash_hours_over_sweep": 53.519444444444446,
+      "clash_hours_at_px_3m": 53.519444444444446,
+      "clash_days_at_px_3m": 83,
+      "y_neighbour_hours_constant": true,
+      "y_neighbour_hours": 53.519444444444446
+    },
+    "10cm": {
+      "min_clash_hours_over_sweep": 96.50694444444444,
+      "clash_hours_at_px_3m": 96.50694444444444,
+      "clash_days_at_px_3m": 103,
+      "y_neighbour_hours_constant": true,
+      "y_neighbour_hours": 96.50694444444444
+    }
+  },
+  "E_staggered": {
+    "0cm": {
+      "min_px_m": 2.3597656249999996,
+      "factor_x": 1.388097426470588,
+      "increase_x_cm": 65.97656249999997,
+      "py_m": 1.7,
+      "adjacent_row_distance_m": 2.069329227366421,
+      "area_per_panel_m2": 4.011601562499999,
+      "safe_for_all_px_above": true
+    },
+    "5cm": {
+      "min_px_m": 2.611484375,
+      "factor_x": 1.5361672794117647,
+      "increase_x_cm": 91.14843749999999,
+      "py_m": 1.7,
+      "adjacent_row_distance_m": 2.1435864013884034,
+      "area_per_panel_m2": 4.439523437499999,
+      "safe_for_all_px_above": true
+    },
+    "10cm": {
+      "min_px_m": 2.850703125,
+      "factor_x": 1.6768841911764705,
+      "increase_x_cm": 115.0703125,
+      "py_m": 1.7,
+      "adjacent_row_distance_m": 2.218474042381653,
+      "area_per_panel_m2": 4.8461953125,
+      "safe_for_all_px_above": true
+    }
+  },
+  "F_sensitivity": {
+    "uniform_min_pitch_vs_rotation_5cm": {
+      "+0.00deg": 2.1442247501408955,
+      "+5.35deg": 2.14433407035407,
+      "-5.35deg": 2.1441653467991966,
+      "+15.00deg": 2.1443299294312586,
+      "+45.00deg": 2.144138838036568
+    },
+    "field_gaps": {
+      "5cm_inner_pitch_1.700": {
+        "clash": false,
+        "worst_margin_factor": 0.9323191610235089
+      },
+      "5cm_inner_pitch_2.144": {
+        "clash": false,
+        "worst_margin_factor": 0.9323191610235089
+      },
+      "10cm_inner_pitch_1.700": {
+        "clash": false,
+        "worst_margin_factor": 0.9650209876760617
+      },
+      "10cm_inner_pitch_2.220": {
+        "clash": false,
+        "worst_margin_factor": 0.9650209876760617
+      }
+    },
+    "sun_source_and_timestep": {
+      "csv_1min": {
+        "0cm": {
+          "min_uniform_pitch_m": 2.0690716957480086,
+          "baseline_clash_days": 84,
+          "baseline_first_day": "2025-11-09",
+          "baseline_last_day": "2026-01-31",
+          "baseline_clash_hours": 31.566666666666666
+        },
+        "5cm": {
+          "min_uniform_pitch_m": 2.1410310243067934,
+          "baseline_clash_days": 115,
+          "baseline_first_day": "2025-10-25",
+          "baseline_last_day": "2026-02-16",
+          "baseline_clash_hours": 64.46666666666667
+        },
+        "10cm": {
+          "min_uniform_pitch_m": 2.219548271654942,
+          "baseline_clash_days": 153,
+          "baseline_first_day": "2025-10-06",
+          "baseline_last_day": "2026-03-07",
+          "baseline_clash_hours": 121.03333333333333
+        }
+      },
+      "csv_5s": {
+        "0cm": {
+          "min_uniform_pitch_m": 2.0699674291051746,
+          "baseline_clash_days": 85,
+          "baseline_first_day": "2025-11-09",
+          "baseline_last_day": "2026-02-01",
+          "baseline_clash_hours": 31.602777777777778
+        },
+        "5cm": {
+          "min_uniform_pitch_m": 2.14433407035407,
+          "baseline_clash_days": 115,
+          "baseline_first_day": "2025-10-25",
+          "baseline_last_day": "2026-02-16",
+          "baseline_clash_hours": 64.4875
+        },
+        "10cm": {
+          "min_uniform_pitch_m": 2.2195482716549417,
+          "baseline_clash_days": 153,
+          "baseline_first_day": "2025-10-06",
+          "baseline_last_day": "2026-03-07",
+          "baseline_clash_hours": 121.01666666666667
+        }
+      },
+      "pvlib_1min": {
+        "0cm": {
+          "min_uniform_pitch_m": 2.068401249970843,
+          "baseline_clash_days": 84,
+          "baseline_first_day": "2025-11-09",
+          "baseline_last_day": "2026-01-31",
+          "baseline_clash_hours": 31.566666666666666
+        },
+        "5cm": {
+          "min_uniform_pitch_m": 2.142655889798077,
+          "baseline_clash_days": 115,
+          "baseline_first_day": "2025-10-25",
+          "baseline_last_day": "2026-02-16",
+          "baseline_clash_hours": 64.66666666666667
+        },
+        "10cm": {
+          "min_uniform_pitch_m": 2.219242716300967,
+          "baseline_clash_days": 152,
+          "baseline_first_day": "2025-10-06",
+          "baseline_last_day": "2026-03-06",
+          "baseline_clash_hours": 121.45
+        }
+      },
+      "pvlib_5s": {
+        "0cm": {
+          "min_uniform_pitch_m": 2.069931257460067,
+          "baseline_clash_days": 85,
+          "baseline_first_day": "2025-11-09",
+          "baseline_last_day": "2026-02-01",
+          "baseline_clash_hours": 31.648611111111112
+        },
+        "5cm": {
+          "min_uniform_pitch_m": 2.1441253732822796,
+          "baseline_clash_days": 115,
+          "baseline_first_day": "2025-10-25",
+          "baseline_last_day": "2026-02-16",
+          "baseline_clash_hours": 64.71527777777777
+        },
+        "10cm": {
+          "min_uniform_pitch_m": 2.219601196605024,
+          "baseline_clash_days": 153,
+          "baseline_first_day": "2025-10-06",
+          "baseline_last_day": "2026-03-07",
+          "baseline_clash_hours": 121.46666666666667
+        }
+      }
+    }
+  },
+  "runtime_s": 100.39510321617126
+}

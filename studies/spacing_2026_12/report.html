@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LCP spacing study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical report for the project lead and TKM, conclusion first
+   IDEA a journal article: one reading column, wide figures breaking out
+   PICTURE the options chart (clash hours vs spacing) under the finding
+   COLOUR white ground, ink #14110f, ultramarine #1d2bd8 for links and rules
+   TYPE Spectral 500 headings + Inter text
+   LAYOUT title and answer across the top, chart beneath; phone stacks the same order */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--soft:light-dark(#55524e,#a9a8b6);--rule:light-dark(#e4e4ea,#262838);--acc:light-dark(#1d2bd8,#8d96ff);--panel:light-dark(#f5f5f8,#151726)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(5vw,16px)}
+.col{max-width:760px}
+header{padding-block:clamp(28px,5vw,56px) 12px}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.1;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,48px);margin:0 0 14px;font-weight:600}
+h2{font-size:28px;margin:52px 0 12px;padding-top:18px;border-top:1px solid var(--rule)}
+h3{font-size:21px;margin:34px 0 8px}
+.lede{font-size:19px;line-height:1.5;margin:0 0 10px}
+.meta{color:var(--soft);font-size:14px;margin:0}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding:12px 0;border-block:1px solid var(--rule);margin:22px 0 0;font-size:14px;white-space:nowrap}
+nav.scroll a{flex:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+a{color:var(--acc)}
+figure{margin:18px 0 8px;background:#fff;border:1px solid var(--rule);border-radius:6px;padding:10px}
+figure img{display:block;width:100%;height:auto}
+figcaption{color:#55524e;font-size:13.5px;padding:8px 4px 0}
+.hero figure{margin-top:20px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:12px 0 18px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;border-bottom:1.5px solid var(--ink)}
+tr:nth-child(even) td{background:var(--panel)}
+code{font-size:.9em;overflow-wrap:anywhere;background:var(--panel);padding:1px 4px;border-radius:3px}
+pre{overflow-x:auto;background:var(--panel);padding:12px 14px;border-radius:6px;font-size:13.5px}
+pre code{background:none;padding:0}
+li{margin:4px 0}
+footer{color:var(--soft);font-size:13.5px;padding:40px 0 56px}
+@media(max-width:600px){body{font-size:16px}table{font-size:13px}th,td{padding:6px 5px}h2{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap"><header class="hero">
+<h1>The LCPs need 2.15&nbsp;m between pivots to stop clashing</h1>
+<div class="col">
+<p class="lede">With a 5 cm clearance the pivot spacing has to grow from 1.70 m to at least 2.144 m (factor 1.26), or to 2.22 m (factor 1.31) with 10 cm. Increasing only X cannot remove the clashes; a staggered layout with Y kept at 1.70 m and X = 2.62 m can.</p>
+<p class="meta">Technical report, 3 December 2026 &middot; LCP-Sim spacing study &middot; Koster plant</p>
+</div>
+<figure><img src="figures/fig4_clash_hours_vs_spacing.png" alt="Clash hours per year against spacing for three layout options and two clearances">
+<figcaption>Clash hours per year at Koster for three ways of widening the grid. Only the blue and green options reach zero.</figcaption></figure>
+<nav class="scroll"><a href="#1-answers">Answers</a><a href="#2-inputs">Inputs</a><a href="#3-method">Method</a><a href="#4-results">Results</a><a href="#5-limits-of-the-model-points-to-confirm-with-tkm">Limits of the model</a><a href="#6-recommendation">Recommendation</a><a href="#appendix-a-reproducing-the-results">Reproducing the results</a><a href="#appendix-b-issues-found-in-lcp-sim-not-fixed">Issues found in LCP-Sim</a></nav>
+</header>
+<main class="col">
+<h2 id="1-answers">1. Answers</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>5 cm clearance</th>
+<th>10 cm clearance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Minimum pivot spacing, X = Y</td>
+<td><strong>2.144 m</strong> (build 2.15 m)</td>
+<td><strong>2.220 m</strong> (build 2.22 m)</td>
+</tr>
+<tr>
+<td>Increase over today's 1.70 m</td>
+<td><strong>+44 cm, factor 1.26</strong></td>
+<td><strong>+52 cm, factor 1.31</strong></td>
+</tr>
+<tr>
+<td>Increase only X, keep Y = 1.70 m</td>
+<td><strong>Not possible.</strong> The N-S neighbours clash 53.5 h/yr on 83 days, whatever X is</td>
+<td>Not possible (96.5 h/yr, 103 days)</td>
+</tr>
+<tr>
+<td>Increase only X, keep Y = 1.70 m, shift every other row by X/2</td>
+<td><strong>X ≥ 2.612 m</strong> (build 2.62 m), factor 1.54</td>
+<td>X ≥ 2.851 m (build 2.86 m), factor 1.68</td>
+</tr>
+<tr>
+<td>Gaps between 4x4 fields (2.30 / 2.40 m)</td>
+<td>Already clash-free</td>
+<td>Already clash-free</td>
+</tr>
+<tr>
+<td>Area per LCP inside a field (today 2.89 m²)</td>
+<td>4.62 m² uniform (+60 %), 4.45 m² staggered (+54 %)</td>
+<td>4.93 m² (+71 %), 4.86 m² (+68 %)</td>
+</tr>
+</tbody>
+</table></div>
+<p>With zero clearance (panels just touching) the minimum is 2.070 m, factor 1.22.</p>
+<p><strong>The physics in one line.</strong> Near zenith the azimuth drive turns each almost-flat square panel through every angle. Two neighbours stay apart only when their pivots are at least one panel diagonal plus clearance apart:</p>
+<p>&nbsp;&nbsp;&nbsp;&nbsp;p_min = √( 2·(W + c)² + (T + c)² ),&nbsp;&nbsp; W = 1.46 m, T = 0.15 m, c = clearance.</p>
+<p>The sun at Koster reaches this worst case. The simulated minimum sits within 1 mm of the formula, so no smaller spacing survives the full season.</p>
+<h2 id="2-inputs">2. Inputs</h2>
+<p>The study uses the design values stored in the simulator, unchanged from last year.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Source in code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Panel outline</td>
+<td>1.46 m × 1.46 m square</td>
+<td><code>lcp/gui/mainwindow.py</code> defaults</td>
+</tr>
+<tr>
+<td>Panel slab thickness (clash body)</td>
+<td>0.15 m</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Pivot behind the glass</td>
+<td>0.38 m</td>
+<td>same (<code>pivot_offset</code> = 0.305 m to slab centre)</td>
+</tr>
+<tr>
+<td>Pivot spacing inside a 4x4 field</td>
+<td>1.70 m (X) × 1.70 m (Y)</td>
+<td><code>lcp/core/config.py</code></td>
+</tr>
+<tr>
+<td>Pivot spacing across field boundaries</td>
+<td>2.30 m (X), 2.40 m (Y)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Grid orientation</td>
+<td>rotated 5.35° clockwise from north (Y ≈ north, X ≈ east)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Tracker</td>
+<td>azimuth-elevation, panel normal on the sun, lower limit 15° elevation</td>
+<td><code>lcp/physics/kinematics.py</code></td>
+</tr>
+<tr>
+<td>Clearance ("Clash Tolerance")</td>
+<td>0, <strong>5 cm</strong> (app default), 10 cm</td>
+<td></td>
+</tr>
+<tr>
+<td>Site</td>
+<td>Koster, 25.86° S, 26.90° E, SAST = UTC+2</td>
+<td><code>lcp/core/solar.py</code></td>
+</tr>
+<tr>
+<td>Sun positions</td>
+<td>project ephemeris CSV, Jul 2025 to Mar 2026, 1 min</td>
+<td><code>sun positions CSV/</code></td>
+</tr>
+<tr>
+<td>DNI (for weighting)</td>
+<td>monthly average-day table, Wh/m² per hour</td>
+<td><code>Koster direct normal irradiance_Wh per square meter.csv</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="3-method">3. Method</h2>
+<p><strong>Physics.</strong> The study imports two simulator classes without changes: <code>AzElRig</code> (panel orientation for a sun position) and <code>CollisionDetector</code> (box-to-box clash test with clearance). An Az-El tracker points the panel normal at the sun and keeps the panel edge on the elevation axis horizontal. Every panel in the field tracks the same way, so neighbours always have identical orientations. Two parallel boxes clash when, in the panel's own frame, the pivot offset <strong>d</strong> satisfies |dₓ| &lt; W + c, |d_y| &lt; W + c and |d_z| &lt; T + c. The pivot depth cancels for parallel panels.</p>
+<p><strong>Exact minimum, no trial and error.</strong> Scaling the pivot offset by a factor k scales <strong>d</strong> by k. The smallest k that separates a pair at one instant is k = min_j (limit_j / |d_j|). The minimum spacing for the season is 1.70 m × (largest k over all instants and neighbours). Every reported minimum was then re-checked with the app's <code>CollisionDetector</code>: clash-free 0.5 mm above it, clashing 5 mm below it.</p>
+<p><strong>Sun data.</strong> Near noon in December the sun's azimuth changes by several degrees per minute, so the study interpolates the 1-minute ephemeris to 5-second steps. It interpolates the sun direction vector, which avoids azimuth wrap-around near zenith. That gives 514,504 sun positions above 60° elevation for the season. Below 60° no layout in this study can clash: at 1.70 m and 10 cm clearance the lowest possible clash elevation is 68.3°, and wider spacings push it higher.</p>
+<p><strong>Layouts.</strong> All pivot offsets that could clash (shorter than the cut-off distance) come from the lattice:</p>
+<ul>
+<li>rectangular: a₁ = (X, 0), a₂ = (0, Y)</li>
+<li>staggered: a₁ = (X, 0), a₂ = (X/2, Y)</li>
+</ul>
+<p><strong>Validation against the app.</strong> <code>validate_against_app.py</code> runs the desktop app's own simulation worker (the code behind <em>RUN SIMULATION</em>) headless. It covered 21 Nov, 21 Dec and 21 Jan, at 1.70 / 2.10 / 2.15 / 2.22 m spacing and 5 / 10 cm clearance. The app's per-minute clash flags and the study's matched in all 15 cases (0 mismatched minutes; <code>results/validation_vs_app.csv</code>).</p>
+<h2 id="4-results">4. Results</h2>
+<h3 id="41-today-170-m-170-m">4.1 Today: 1.70 m × 1.70 m</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Clearance</th>
+<th>Clash days</th>
+<th>Season</th>
+<th>Max clash time per day</th>
+<th>Clash hours per year</th>
+<th>Share of annual DNI in clash windows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 cm</td>
+<td>85</td>
+<td>9 Nov to 1 Feb</td>
+<td>41 min</td>
+<td>31.6 h</td>
+<td>0.8 %</td>
+</tr>
+<tr>
+<td>5 cm</td>
+<td>115</td>
+<td>25 Oct to 16 Feb</td>
+<td>70 min</td>
+<td>64.5 h</td>
+<td>1.7 %</td>
+</tr>
+<tr>
+<td>10 cm</td>
+<td>153</td>
+<td>6 Oct to 7 Mar</td>
+<td>112 min</td>
+<td>121.0 h</td>
+<td>3.2 %</td>
+</tr>
+</tbody>
+</table></div>
+<p>On 101 of the 115 clash days (5 cm) the panels clash in two windows between 11:00 and 13:17 SAST. The first window opens while the sun stands in the north-east (azimuth 32° to 68°), the second while it stands in the north-west (302° to 338°). Examples: 21 Dec 11:46-12:04 and 12:15-12:26; 21 Jan 11:28-12:08 and 12:34-13:01.</p>
+<figure><img src="figures/fig2_sunpath_clash_windows.png" alt="Sun path near zenith with clash windows"><figcaption>Sun path near zenith with clash windows</figcaption></figure>
+<p>Daily clash time peaks in late November and late January, with a dip at the solstice (Figure 3). On 21 Dec the sun passes 2.3° from zenith and crosses the critical azimuths faster than it does a month earlier or later.</p>
+<p><strong>Overlap, and the remembered 15-20 cm.</strong> With zero clearance, a panel corner reaches up to <strong>26.2 cm</strong> into its neighbour, measured perpendicular to the neighbour's edge. Every day from 22 Nov to 19 Jan exceeds 25 cm. Overlaps of 20 cm or less occur only at the start (9 to 19 Nov) and end (22 Jan to 1 Feb) of the season. The corner meets the neighbour diagonally, so clearing a 26 cm overlap takes 26 × √2 = <strong>37 cm</strong> more pivot distance. A 5 cm clearance adds 5 × √2 = 7 cm more, which gives the +44 cm.</p>
+<h3 id="42-why-the-panels-clash">4.2 Why the panels clash</h3>
+<figure><img src="figures/fig1_why_panels_clash.png" alt="Why panels clash"><figcaption>Why panels clash</figcaption></figure>
+<p>Above about 75° sun elevation the panels lie nearly flat (tilt under 15°). The azimuth drive turns each panel to the sun's azimuth, and the square turns with it. When the panel edge sits at 45° to the line between two pivots, the corners point at each other. Each half-diagonal measures 1.03 m, together 2.06 m, which exceeds the 1.70 m spacing. Tilt separates neighbours only when their offset along the panel normal exceeds slab thickness plus clearance (0.20 m). For a neighbour at 45° to the tilt direction, 1.70 m away, that offset is 10 cm at 85° elevation and reaches 20 cm only near 80°, so the clashes cluster above 80°.</p>
+<h3 id="43-option-b-increase-x-and-y-together">4.3 Option B: increase X and Y together</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Clearance</th>
+<th>Minimum spacing</th>
+<th>Factor</th>
+<th>Increase</th>
+<th>Formula √(2(W+c)²+(T+c)²)</th>
+<th>Worst instant (SAST)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 cm</td>
+<td>2.070 m</td>
+<td>1.218</td>
+<td>+37.0 cm</td>
+<td>2.070 m</td>
+<td>2 Dec 11:43, sun az 50.2°, el 84.3°</td>
+</tr>
+<tr>
+<td>5 cm</td>
+<td><strong>2.144 m</strong></td>
+<td><strong>1.261</strong></td>
+<td><strong>+44.4 cm</strong></td>
+<td>2.145 m</td>
+<td>16 Jan 11:58, sun az 50.6°, el 82.5°</td>
+</tr>
+<tr>
+<td>10 cm</td>
+<td><strong>2.220 m</strong></td>
+<td><strong>1.306</strong></td>
+<td><strong>+52.0 cm</strong></td>
+<td>2.220 m</td>
+<td>21 Jan 11:54, sun az 50.7°, el 80.9°</td>
+</tr>
+</tbody>
+</table></div>
+<p>In every case the worst instant comes when the panel edge sits at 45.0° ± 0.4° to the grid. Within the model, the minimum spacing also protects a neighbour that points at a different azimuth, for example a lagging or stuck drive, as long as both panels are near horizontal: each panel stays inside the circle its corners sweep.</p>
+<h3 id="44-options-c-and-d-increase-only-one-axis">4.4 Options C and D: increase only one axis</h3>
+<p><em>The chart at the top of the page shows these sweeps.</em></p>
+<p>With Y fixed at 1.70 m, the E-W neighbour stops clashing at X ≥ 2.144 m. The N-S neighbour keeps clashing 53.5 h/yr on 83 days (5 cm clearance) for any X; the study swept X up to 3.0 m. The N-S clash depends on Y alone. The panel orientation that brings corners together (edge at 45° to the grid) points the corners along both grid axes at once, so both neighbours hit the critical geometry at the same sun azimuths. Increasing only Y fails the same way: the E-W neighbour keeps clashing 50.3 h/yr.</p>
+<h3 id="45-option-e-one-axis-staggered-rows">4.5 Option E: one axis, staggered rows</h3>
+<p>Keep rows 1.70 m apart in Y, widen X, and shift every other row by X/2. The nearest neighbours then sit on the diagonal (X/2, 1.70 m), and the same-row neighbour moves to X.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Clearance</th>
+<th>Minimum X</th>
+<th>Factor on X</th>
+<th>Distance to diagonal neighbour</th>
+<th>Area per LCP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 cm</td>
+<td>2.360 m</td>
+<td>1.39</td>
+<td>2.069 m</td>
+<td>4.01 m²</td>
+</tr>
+<tr>
+<td>5 cm</td>
+<td><strong>2.612 m</strong></td>
+<td><strong>1.54</strong></td>
+<td>2.144 m</td>
+<td>4.44 m²</td>
+</tr>
+<tr>
+<td>10 cm</td>
+<td><strong>2.851 m</strong></td>
+<td><strong>1.68</strong></td>
+<td>2.218 m</td>
+<td>4.85 m²</td>
+</tr>
+</tbody>
+</table></div>
+<p>The diagonal distance lands on the same 2.144 m / 2.218 m limit as option B. Staggering uses about 3.5 % less land per LCP than option B because the circles pack tighter (Figure 5). Whether shifted rows suit the foundations, rails and fibre routing is a question for TKM.</p>
+<figure><img src="figures/fig5_layout_options.png" alt="Layout options"><figcaption>Layout options</figcaption></figure>
+<h3 id="46-sensitivity">4.6 Sensitivity</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Variation</th>
+<th>Minimum uniform spacing (5 cm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base case (CSV ephemeris, 5 s)</td>
+<td>2.1443 m</td>
+</tr>
+<tr>
+<td>CSV, 1-min steps</td>
+<td>2.1410 m (1-min steps miss the exact worst instant)</td>
+</tr>
+<tr>
+<td>pvlib instead of the project ephemeris, 5 s</td>
+<td>2.1441 m</td>
+</tr>
+<tr>
+<td>Grid rotation 0° / −5.35° / 15° / 45°</td>
+<td>2.1442 / 2.1442 / 2.1443 / 2.1441 m</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Grid rotation does not matter.</strong> At high elevation the sun sweeps through every critical azimuth, whichever way the grid points.</li>
+<li><strong>Field gaps:</strong> at 5 and 10 cm clearance, no pair of panels across a field boundary clashes, at either 1.70 m or the new inner spacing. The tightest cross-field pair keeps a 7 % (5 cm) or 3.5 % (10 cm) distance reserve.</li>
+<li><strong>Panel outline:</strong> each extra centimetre of panel width adds 1.41 cm to p_min. If a frame or bracket made the outline 1.50 m, p_min (5 cm) would grow to 2.20 m.</li>
+</ul>
+<h3 id="47-intermediate-spacings">4.7 Intermediate spacings</h3>
+<p>If the team accepts a shorter stow season instead of zero clashes (uniform X = Y):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Spacing</th>
+<th>Days (5 cm)</th>
+<th>h/yr (5 cm)</th>
+<th>Max min/day (5 cm)</th>
+<th>Days (10 cm)</th>
+<th>h/yr (10 cm)</th>
+<th>Max min/day (10 cm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.70 m</td>
+<td>115</td>
+<td>64.5</td>
+<td>70</td>
+<td>153</td>
+<td>121.0</td>
+<td>112</td>
+</tr>
+<tr>
+<td>1.80 m</td>
+<td>95</td>
+<td>35.8</td>
+<td>43</td>
+<td>121</td>
+<td>66.0</td>
+<td>69</td>
+</tr>
+<tr>
+<td>1.90 m</td>
+<td>83</td>
+<td>19.8</td>
+<td>26</td>
+<td>103</td>
+<td>37.7</td>
+<td>42</td>
+</tr>
+<tr>
+<td>2.00 m</td>
+<td>73</td>
+<td>9.4</td>
+<td>13</td>
+<td>91</td>
+<td>20.6</td>
+<td>25</td>
+</tr>
+<tr>
+<td>2.10 m</td>
+<td>65</td>
+<td>2.4</td>
+<td>4</td>
+<td>81</td>
+<td>9.2</td>
+<td>12</td>
+</tr>
+<tr>
+<td>2.15 m</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>77</td>
+<td>4.9</td>
+<td>7</td>
+</tr>
+<tr>
+<td>2.20 m</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>73</td>
+<td>1.2</td>
+<td>2</td>
+</tr>
+<tr>
+<td>2.25 m</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The number of clash days falls slowly. Even at 2.10 m the panels still clash on 65 days, for a few minutes each, so any spacing below p_min still needs a working stow strategy.</p>
+<figure><img src="figures/fig3_clash_minutes_per_day.png" alt="Clash minutes per day"><figcaption>Clash minutes per day</figcaption></figure>
+<h3 id="48-side-effects-land-shading-stow-losses">4.8 Side effects: land, shading, stow losses</h3>
+<p><strong>Self-shading.</strong> <code>shading_side_effect.py</code> runs the simulator's <code>ShadowEngine</code> over a full year at 10-20 min steps, weighting each step with the DNI table. It sums the loss over all 16 positions of a 4x4 field in an endless pattern of fields with 2.30 / 2.40 m gaps.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layout (real 4x4 fields, 2.30 / 2.40 m field gaps)</th>
+<th>Area per LCP incl. field gaps</th>
+<th>Annual shading loss (range over the 16 positions)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.70 m inside fields (today)</td>
+<td>3.47 m²</td>
+<td><strong>16.2 %</strong> (8.6 to 20.2 %)</td>
+</tr>
+<tr>
+<td>2.15 m inside fields</td>
+<td>4.84 m² (+40 %)</td>
+<td><strong>6.6 %</strong> (5.4 to 7.2 %)</td>
+</tr>
+<tr>
+<td>2.22 m inside fields</td>
+<td>5.07 m² (+46 %)</td>
+<td><strong>5.8 %</strong> (5.1 to 6.2 %)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Going from 1.70 m to 2.15 m raises the direct-beam energy per LCP by (1 − 0.066) / (1 − 0.162) − 1 ≈ <strong>+11 %</strong>. On an endless uniform grid (no field gaps) the same comparison gives 20.2 % → 7.2 %; staggered 2.62 × 1.70 m gives 8.3 %.</p>
+<p><strong>Stow losses.</strong> Today 1.7 % of the annual DNI (5 cm clearance) arrives during clash windows. The app's checkerboard stow parks half the panels during a clash, which costs about 0.8 % of annual energy and depends on the stow control working every day of the season. A clash-free spacing removes both.</p>
+<p>On these numbers the shading gain (about 11 % per LCP) outweighs the stow loss (about 1 %) as the energy argument for wider spacing. The cost side is land, cabling and fibre length.</p>
+<h2 id="5-limits-of-the-model-points-to-confirm-with-tkm">5. Limits of the model: points to confirm with TKM</h2>
+<ol>
+<li><strong>Panel outline.</strong> The model treats the LCP as a clean 1.46 m square slab, 0.15 m thick. Anything that sticks out past the square (frame, brackets, drive housing, cables, fibre bundle) enlarges the circle the panel sweeps around its azimuth axis. The rule: pivot spacing ≥ diameter of that circle + clearance. Ask TKM for the largest distance from the azimuth axis to any part of the moving assembly.</li>
+<li><strong>Clearance budget.</strong> The clearance has to absorb pivot placement tolerance, tracking error, wind deflection and thermal growth on both neighbours. A ±2 cm placement tolerance on each of two pivots uses 4 cm of a 5 cm clearance. Unless TKM can show their tolerances fit into 5 cm, use <strong>10 cm (2.22 m)</strong>.</li>
+<li><strong>Identical tracking.</strong> The study assumes both neighbours point at the sun. A neighbour at a very different tilt (stowed, faulted) falls outside this study; the simulator's mechanical failure analysis covers that case.</li>
+<li><strong>Sun data.</strong> The study uses the 2025/26 season. The solstice declination changes by hundredths of a degree from year to year, which moves p_min by well under a millimetre.</li>
+<li><strong>Shading numbers.</strong> Direct beam only, average-day DNI profile, interior of an endless pattern of 4x4 fields. Panels at the plant edge shade less.</li>
+</ol>
+<h2 id="6-recommendation">6. Recommendation</h2>
+<ol>
+<li><strong>If the layout can change:</strong> use a uniform spacing inside the 4x4 fields of <strong>2.15 m (5 cm clearance)</strong> or <strong>2.22-2.25 m (10 cm clearance)</strong>, and keep the 2.30 / 2.40 m field gaps. At 2.22 m the inner spacing nearly equals the field gaps; ask TKM whether one uniform grid would make construction simpler.</li>
+<li><strong>If only one axis may change:</strong> increasing X alone does not remove the clashes. Staggered rows with <strong>X = 2.62 m (5 cm) or 2.86 m (10 cm)</strong>, Y = 1.70 m and every other row shifted by X/2 removes them and uses slightly less land than option B.</li>
+<li><strong>If the layout stays at 1.70 m:</strong> the plant needs the clash-avoidance stow (the simulator's clash contour and stow strategy workflow) on about 115 days a year, for up to 70 minutes a day around noon.</li>
+</ol>
+<h2 id="appendix-a-reproducing-the-results">Appendix A: Reproducing the results</h2>
+<p>From the repository root (see <code>README.md</code> for Windows commands):</p>
+<pre><code class="language-text">python studies/spacing_2026_12/spacing_study.py          # all clash scenarios -&gt; results/
+python studies/spacing_2026_12/validate_against_app.py   # app vs study, minute by minute
+python studies/spacing_2026_12/shading_side_effect.py    # shading, endless grids
+python studies/spacing_2026_12/shading_side_effect.py --fields   # shading, real 4x4 fields
+python studies/spacing_2026_12/make_figures.py           # figures/
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>results/summary.json</code></td>
+<td>All headline numbers, worst instants, sensitivities</td>
+</tr>
+<tr>
+<td><code>results/baseline_daily_c00cm.csv</code> / <code>c05cm</code> / <code>c10cm</code></td>
+<td>Clash minutes, windows, first/last clash per day at 1.70 m (0 cm file also has the max overlap per day)</td>
+</tr>
+<tr>
+<td><code>results/uniform_pitch_vs_clash_season.csv</code></td>
+<td>Table 4.7 incl. DNI share</td>
+</tr>
+<tr>
+<td><code>results/sweep_uniform_x_only_y_only.csv</code></td>
+<td>Figure 4 data, split by neighbour</td>
+</tr>
+<tr>
+<td><code>results/sweep_staggered_y_const.csv</code></td>
+<td>Option E sweep</td>
+</tr>
+<tr>
+<td><code>results/shading_annual.csv</code>, <code>results/shading_annual_field_layout.csv</code></td>
+<td>Section 4.8</td>
+</tr>
+<tr>
+<td><code>results/validation_vs_app.csv</code></td>
+<td>App cross-check</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="appendix-b-issues-found-in-lcp-sim-not-fixed">Appendix B: Issues found in LCP-Sim (not fixed)</h2>
+<p>None of these affect the clash results above.</p>
+<ol>
+<li><strong>Time base in CSV sun mode.</strong> The GUI runner (<code>lcp/gui/runner.py</code>) builds timestamps without a time zone. The sun CSVs are in UTC, so in CSV mode the simulated day and every displayed time are UTC (SAST − 2 h). <code>get_dni()</code> reads the local-time DNI table at the same UTC hour, which shifts DNI two hours against the sun and skews yield results in CSV mode. In pvlib mode the same timestamps count as SAST, so the two modes disagree by 2 h. Outside Jul 2025 to Mar 2026 the app falls back to pvlib for missing months and switches time base with only a console warning.</li>
+<li><strong>Plant rotation sign.</strong> <code>SimulationRunner.run_year()</code> computes <code>sun_az + 5.35</code>, while the GUI runner computes <code>sun_az − 5.35</code>. The GUI does not call <code>run_year()</code>. For clashes the sign does not matter (mirror symmetry, 2.1442 vs 2.1443 m), but it matters for shading.</li>
+<li><strong>Field gaps in the yield model.</strong> The physics kernel assumes an endless 1.70 m grid; field spacing affects only the 3D view (as <code>analysis_report.md</code> describes). For interior panels the app therefore reports the endless-grid shading of about 20 %, while the real 4x4 field layout averages 16.2 %. The 8-neighbour shadow kernel itself holds up: including every panel within 8.1 m changes the endless-grid result from 20.1 % to 20.2 %.</li>
+<li><strong>Stale test.</strong> <code>lcp/core/override_check.py</code> calls <code>solve_timestep(..., stow_override=...)</code>, an argument the engine no longer accepts.</li>
+</ol></main>
+<footer class="col">Generated from <code>studies/spacing_2026_12/REPORT.md</code> in the LCP-Sim repository (branch <code>claude/happy-thompson-dkmjqg</code>). All numbers come from the scripts in that folder.</footer>
+</div>
+</body>
+</html>
