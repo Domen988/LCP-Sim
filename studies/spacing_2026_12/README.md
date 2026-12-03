@@ -2,6 +2,7 @@
 
 Question from the project lead (after the TKM meeting): how much must the distance between LCPs grow so they no longer clash at mid-day in Dec/Jan? Can we grow only X and keep Y?
 
+- **One-page summary for the email (PDF):** [`LCP_spacing_summary.pdf`](LCP_spacing_summary.pdf)
 - **Report (English):** [`REPORT.md`](REPORT.md)
 - **Reply to the project lead (Slovenian):** [`odgovor_projektni_vodja.md`](odgovor_projektni_vodja.md)
 - **Short email synopsis (English):** [`email_synopsis.md`](email_synopsis.md)
@@ -14,6 +15,7 @@ Question from the project lead (after the TKM meeting): how much must the distan
 | `validate_against_app.py` | Runs the desktop app's own `SimulationWorker` for 3 days × 5 cases and checks that the clash flags match `spacing_study.py` minute by minute | ~3 min |
 | `shading_side_effect.py` | Annual self-shading loss per layout with the app's `ShadowEngine`. Infinite grid by default; `--fields` uses the real 4x4 fields with 2.30 / 2.40 m gaps | ~3 min / ~15 min |
 | `make_figures.py` | Figures in `figures/` from `results/` (needs `matplotlib`) | ~10 s |
+| `make_onepager.py` | One-page summary: `onepager.html` + `figures/onepager_*.svg`. Open the HTML in Chrome/Edge and print to PDF (A4, margins "None") to get `LCP_spacing_summary.pdf` | ~5 s |
 | `results/summary.json` | All headline numbers | |
 | `results/*.csv` | Daily clash tables, sweeps, trade-off table, shading, validation | |
 
