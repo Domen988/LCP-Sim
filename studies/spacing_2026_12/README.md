@@ -4,6 +4,7 @@ Question from the project lead (after the TKM meeting): how much must the distan
 
 - **Report (English):** [`REPORT.md`](REPORT.md)
 - **Reply to the project lead (Slovenian):** [`odgovor_projektni_vodja.md`](odgovor_projektni_vodja.md)
+- **Short email synopsis (English):** [`email_synopsis.md`](email_synopsis.md)
 
 ## Files
 
