@@ -121,4 +121,6 @@ python studies/z_offset_2026_12/z_offset_study.py --shading  # shading estimate,
 python studies/z_offset_2026_12/make_figures.py
 ```
 
+Interactive check for colleagues: `LCP_clash_simulator.html` is a single offline file with the same clash rule (3D view, sky map of clash positions, year totals). Open it in any browser.
+
 Outputs: `results/summary.json`, `results/sweep_dz_checkerboard.csv` (all lifts, depths, clearances), `results/daily_clash_minutes_dz.csv`, `results/min_lift_vs_pitch.csv`, `results/sweep_dz_rows_x215.csv`, `results/shading_vs_dz.csv`.

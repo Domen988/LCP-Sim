@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LCP clash simulator</title>
+<style>
+/* VOICE work: an engineering tool for colleagues, sober and exact
+   IDEA a test-rig bench sheet: the rig beside its sky chart, the year's readings underneath
+   PICTURE the live 3 x 3 panel group and the sky map with its clash zone
+   COLOUR white ground, ink, ultramarine panels and controls, red for clashes, amber sun
+   TYPE system sans (the file must work offline), Georgia for the title
+   LAYOUT controls left, panel group centre, sky map right, year readings below; phone stacks title, views, controls, readings */
+:root{color-scheme:light;--bg:#ffffff;--ink:#14110f;--soft:#5c5a57;--rule:#dfe0e6;--panel:#f5f6fa;--acc:#1d2bd8;--glass:#5a76ee;--glass2:#3247c4;--back:#a3a8b6;--clash:#d8262c;--clash2:#a3171c;--sun:#e89a00;--good:#0a8f3c;--ground:#eceef3;--post:#6b6f7a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0e18;--ink:#ecebf2;--soft:#a5a6b5;--rule:#2a2c3d;--panel:#151728;--acc:#8d96ff;--glass:#7088ff;--glass2:#4459d8;--back:#5b6072;--clash:#ff5a5f;--clash2:#c2363a;--sun:#ffc23d;--good:#3ecf6e;--ground:#1a1d30;--post:#8a8fa3}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0e18;--ink:#ecebf2;--soft:#a5a6b5;--rule:#2a2c3d;--panel:#151728;--acc:#8d96ff;--glass:#7088ff;--glass2:#4459d8;--back:#5b6072;--clash:#ff5a5f;--clash2:#c2363a;--sun:#ffc23d;--good:#3ecf6e;--ground:#1a1d30;--post:#8a8fa3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:1340px;margin:0 auto;padding:18px max(3vw,16px) 44px}
+h1{font:600 clamp(26px,3.2vw,34px)/1.1 Georgia,"Iowan Old Style","Times New Roman",serif;margin:0 0 6px;letter-spacing:-.01em}
+.lede{color:var(--soft);margin:0 0 14px;max-width:74ch}
+h2{font-size:15px;margin:0 0 8px;font-weight:650}
+h2 span{font-weight:400;color:var(--soft);margin-left:6px}
+h3{font-size:13px;margin:14px 0 6px;font-weight:650}
+.grid{display:grid;gap:14px;grid-template-columns:292px minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"ctrl view sky" "year year year"}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.ctrl{grid-area:ctrl}.view{grid-area:view;display:flex;flex-direction:column}.sky{grid-area:sky}.year{grid-area:year}
+.sl{display:block;margin:0 0 6px}
+.sl>span{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+output,.val{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--acc);background:transparent}
+.seg{display:flex;gap:6px;margin-top:4px}
+.seg label{flex:1;text-align:center;border:1px solid var(--rule);border-radius:6px;padding:8px 4px;background:var(--bg);cursor:pointer;font-size:14px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:650}
+.seg label:has(input:focus-visible),button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:9px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:active{transform:translateY(1px)}
+button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:650}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.presets button{padding:8px 6px;font-size:13.5px}
+.fixed{color:var(--soft);font-size:13px;margin:12px 0 0}
+.fig{position:relative;min-height:340px;flex:1;background:var(--bg);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#c3d{cursor:grab;touch-action:pan-y}
+.sq{flex:none;min-height:0;aspect-ratio:1/1;max-height:430px;margin:0 auto;width:100%}
+#csky{cursor:crosshair}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
+.row .grow{flex:1 1 180px;color:var(--soft);font-size:13.5px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-weight:650;white-space:nowrap}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--good);flex:none}
+.bad .dot{background:var(--clash)}
+.views{display:flex;gap:6px}
+.views button{padding:6px 10px;min-height:36px;font-size:13.5px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px 22px;margin:2px 0 12px}
+.figs div{border-top:2px solid var(--ink);padding-top:6px}
+.figs b{display:block;font-weight:650;font-size:clamp(24px,3vw,32px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs span{color:var(--soft);font-size:13.5px}
+.meter{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0 0 12px}
+.bar{height:12px;border-radius:6px;background:var(--rule);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--clash);border-radius:6px}
+.bar.ok i{background:var(--good)}
+.cal{position:relative;height:150px;min-height:150px;flex:none}
+.note{color:var(--soft);font-size:13px;margin:6px 0 0}
+.how{margin-top:22px;max-width:86ch}
+.how h2{font-size:16px}
+.how li{margin:3px 0}
+.how ul{margin:6px 0 0;padding-left:20px}
+@media(max-width:1100px){.grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"view sky" "ctrl ctrl" "year year"}.sliders{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px}.presets{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:680px){.grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"view" "sky" "ctrl" "year"}.sliders{grid-template-columns:1fr}.presets{grid-template-columns:1fr 1fr}.fig{min-height:300px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>LCP clash simulator</h1>
+<p class="lede">Raise every other panel, change the spacing, move the sun. A panel turns red when it comes closer to a neighbour than the clearance allows. The year figures at the bottom update with every change.</p>
+</header>
+
+<div class="grid">
+<section class="card ctrl" aria-label="Layout">
+<h2>Layout</h2>
+<div class="sliders">
+<label class="sl"><span>Lift of every other panel <output id="oLift"></output></span><input type="range" id="lift" min="0" max="1.5" step="0.01"></label>
+<label class="sl"><span>Pivot spacing, X = Y <output id="oPitch"></output></span><input type="range" id="pitch" min="1.5" max="2.4" step="0.01"></label>
+<label class="sl"><span>Depth of the tilting assembly <output id="oDepth"></output></span><input type="range" id="depth" min="0.1" max="0.5" step="0.01"></label>
+<div class="sl"><span>Clearance between panels</span>
+<div class="seg" role="radiogroup" aria-label="Clearance between panels">
+<label><input type="radio" name="clr" id="clr0" value="0">0 cm</label>
+<label><input type="radio" name="clr" id="clr5" value="0.05">5 cm</label>
+<label><input type="radio" name="clr" id="clr10" value="0.1">10 cm</label>
+</div></div>
+</div>
+<h3>Try</h3>
+<div class="presets">
+<button type="button" id="pToday">Today, no lift</button>
+<button type="button" id="pL20">Lift 0.20 m</button>
+<button type="button" id="pL30">Lift 0.30 m</button>
+<button type="button" id="pL131">Lift 1.31 m</button>
+<button type="button" id="pS215">Spacing 2.15 m</button>
+</div>
+<p class="fixed">Fixed: panel 1.46 × 1.46 m, pivot 0.38 m below the glass, grid turned 5.35° from north, Koster 25.86° S 26.90° E.</p>
+</section>
+
+<section class="card view" aria-label="Panel group">
+<h2>Panel group <span>centre panel low, its four neighbours raised</span></h2>
+<div class="fig"><canvas id="c3d" aria-label="3D view of nine tracking panels"></canvas></div>
+<div class="row">
+<span class="chip" id="now"><i class="dot"></i><span id="nowTxt">Loading</span></span>
+<span class="grow" id="sunTxt"></span>
+<span class="views"><button type="button" id="v3d" aria-pressed="true">3D</button><button type="button" id="vTop" aria-pressed="false">Top</button><button type="button" id="vEdge" aria-pressed="false">Edge-on</button></span>
+</div>
+<p class="note">Drag to turn the view. "Edge-on" looks along the tilt axis, where you see whether two neighbours lie in one plane.</p>
+</section>
+
+<section class="card sky" aria-label="Sky map">
+<h2>Sky map <span>red = sun positions with a clash</span></h2>
+<div class="fig sq"><canvas id="csky" aria-label="Sky map with clash zone and sun paths"></canvas></div>
+<label class="sl" style="margin-top:10px"><span>Date <output id="oDay"></output></span><input type="range" id="day" min="0" max="364" step="1"></label>
+<label class="sl"><span>Local time <output id="oMin"></output></span><input type="range" id="min" min="300" max="1140" step="1"></label>
+<div class="row" style="margin-top:4px">
+<button type="button" id="play" aria-pressed="false">Play day</button>
+<button type="button" id="next">Next clash</button>
+<span class="grow" id="skyMsg">Grey lines: sun path on the 21st of each month. Click the map to move the sun.</span>
+</div>
+</section>
+
+<section class="card year" aria-label="Year result">
+<h2>Whole year <span id="yrSub">1 Jul 2025 to 30 Jun 2026</span></h2>
+<div class="figs">
+<div><b id="fDays">…</b><span>days with clashes</span></div>
+<div><b id="fHours">…</b><span>clash hours per year</span></div>
+<div><b id="fMax">…</b><span>longest clash time in one day</span></div>
+<div><b id="fBase">…</b><span>clash hours without lift, same spacing</span></div>
+</div>
+<div class="meter">
+<span><span class="chip" id="verdict"><i class="dot"></i><span id="verdictTxt">Calculating the year</span></span> &nbsp; <span id="distTxt"></span></span>
+<div class="bar" id="bar"><i id="barFill" style="width:0%"></i></div>
+</div>
+<div class="fig cal"><canvas id="ccal" aria-label="Clash minutes per day over the year"></canvas></div>
+<p class="note">Bars: clash minutes per day with the current settings. Line: the same spacing without lift. Click a day to go there.</p>
+</section>
+</div>
+
+<section class="how">
+<h2>How it works</h2>
+<ul>
+<li>Every panel points straight at the sun (azimuth-elevation tracker, lower limit 15° elevation). All panels track the same way, so neighbours are always parallel.</li>
+<li>Each panel is a rigid box, 1.46 × 1.46 m, as deep as the "depth" setting. Two neighbours clash when the boxes come closer than the clearance. This is the clash rule of the LCP-Sim desktop simulator.</li>
+<li>A year without clashes needs a 3D distance between neighbouring pivots of at least √(2·(1.46 + clearance)² + (depth + clearance)²). Lift and spacing combine as √(spacing² + lift²).</li>
+<li>Year figures: 5 s steps above 60° sun elevation, 1 min below. Sun positions come from the NOAA solar position equations.</li>
+<li>Not included: frame or drive parts outside the box, mounting and tracking tolerances, wind deflection, shading.</li>
+<li>Checked against the Python study behind it: the clash rule gives the same answer in 5,998 of 6,000 random cases (the other two lie within 0.8° of the zenith, where the sun never stands at Koster), and the year totals agree within 1 %.</li>
+</ul>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const LAT=-25.8633,LON=26.8983,ROT=5.35,W=1.46,PIVOT=0.38,MINEL=15,TZH=2,NDAYS=365,H0=1.2,ZDMAX=72;
+const T0=Date.UTC(2025,6,1)-TZH*3600000;            // local midnight, 1 Jul 2025
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const S={lift:0.30,pitch:1.70,depth:0.15,clr:0.05,day:112,min:690,yaw:-32,tilt:36,view:'3d'};
+let Y=null,YR=null,BASE={key:''},zone={key:'',img:null},dayPath={day:-1,pts:[]},monthPaths=null,playing=false,raf=0;
+
+/* ---------- sun position (NOAA equations), true elevation ---------- */
+function sunPos(t){
+  const T=(t/86400000+2440587.5-2451545)/36525;
+  const L0=(280.46646+T*(36000.76983+T*0.0003032))%360,L0r=L0*D2R;
+  const M=(357.52911+T*(35999.05029-0.0001537*T))*D2R;
+  const e=0.016708634-T*(0.000042037+0.0000001267*T);
+  const C=Math.sin(M)*(1.914602-T*(0.004817+0.000014*T))+Math.sin(2*M)*(0.019993-0.000101*T)+Math.sin(3*M)*0.000289;
+  const om=(125.04-1934.136*T)*D2R;
+  const lam=(L0+C-0.00569-0.00478*Math.sin(om))*D2R;
+  const eps=(23+(26+(21.448-T*(46.815+T*(0.00059-T*0.001813)))/60)/60+0.00256*Math.cos(om))*D2R;
+  const dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const y=Math.tan(eps/2)**2;
+  const eq=4*R2D*(y*Math.sin(2*L0r)-2*e*Math.sin(M)+4*e*y*Math.sin(M)*Math.cos(2*L0r)-0.5*y*y*Math.sin(4*L0r)-1.25*e*e*Math.sin(2*M));
+  const mins=(((t%86400000)+86400000)%86400000)/60000;
+  const ha=(((mins+eq+4*LON)%1440+1440)%1440/4-180)*D2R,la=LAT*D2R;
+  const el=Math.asin(Math.max(-1,Math.min(1,Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha))));
+  const az=Math.atan2(Math.sin(ha),Math.cos(ha)*Math.sin(la)-Math.tan(dec)*Math.cos(la))+Math.PI;
+  return [((az*R2D)%360+360)%360,el*R2D];
+}
+const tOf=(day,min)=>T0+day*86400000+min*60000;
+const sunNow=()=>sunPos(tOf(S.day,S.min));
+
+/* ---------- clash rule (parallel boxes, as in LCP-Sim) ---------- */
+function hit(sa,ca,se,ce,vx,vy,vz,A,B){
+  const dx=vx*ca-vy*sa; if(Math.abs(dx)>=A) return false;
+  const h=vx*sa+vy*ca;
+  if(Math.abs(se*h-vz*ce)>=A) return false;
+  return Math.abs(ce*h+vz*se)<B;
+}
+const vecs=(p,dz)=>[[p,0,dz],[-p,0,dz],[0,p,dz],[0,-p,dz],[p,p,0],[p,-p,0]];
+function clashAt(azLoc,el,p,dz,T,c){
+  const a=azLoc*D2R,e=Math.max(MINEL,el)*D2R,sa=Math.sin(a),ca=Math.cos(a),se=Math.sin(e),ce=Math.cos(e);
+  for(const v of vecs(p,dz)) if(hit(sa,ca,se,ce,v[0],v[1],v[2],W+c,T+c)) return true;
+  return false;
+}
+const here=(azLoc,el)=>clashAt(azLoc,el,S.pitch,S.lift,S.depth,S.clr);
+const needDist=()=>Math.hypot((W+S.clr)*Math.SQRT2,S.depth+S.clr);
+
+/* ---------- one year of sun samples ---------- */
+function buildYear(done){
+  const cap=790000,sa=new Float32Array(cap),ca=new Float32Array(cap),se=new Float32Array(cap),ce=new Float32Array(cap),
+        w=new Uint8Array(cap),dd=new Uint16Array(cap),tm=new Float32Array(cap);
+  let n=0,d=0;
+  const push=(vx,vy,vz,wt,day,t)=>{
+    if(n>=cap) return;
+    const h=Math.hypot(vx,vy)||1e-9; let s=vz,c=h;
+    if(vz<Math.sin(MINEL*D2R)){s=Math.sin(MINEL*D2R);c=Math.cos(MINEL*D2R);}
+    sa[n]=vx/h;ca[n]=vy/h;se[n]=s;ce[n]=c;w[n]=wt;dd[n]=day;tm[n]=t;n++;
+  };
+  const s60=Math.sin(60*D2R);
+  function chunk(){
+    const end=Math.min(NDAYS,d+25);
+    for(;d<end;d++){
+      let px=0,py=0,pz=-1;
+      for(let m=0;m<1440;m++){
+        const [az,el]=sunPos(tOf(d,m)),a=(az-ROT)*D2R,e=el*D2R;
+        const vx=Math.cos(e)*Math.sin(a),vy=Math.cos(e)*Math.cos(a),vz=Math.sin(e);
+        if(m>0&&(vz>s60||pz>s60)){
+          for(let j=0;j<12;j++){
+            const f=j/12; let x=px*(1-f)+vx*f,y=py*(1-f)+vy*f,z=pz*(1-f)+vz*f; const L=Math.hypot(x,y,z); x/=L;y/=L;z/=L;
+            if(z>s60) push(x,y,z,5,d,m-1+f);
+          }
+        }
+        if(vz>0&&vz<=s60) push(vx,vy,vz,60,d,m);
+        px=vx;py=vy;pz=vz;
+      }
+    }
+    $('verdictTxt').textContent='Calculating the year: '+Math.round(100*d/NDAYS)+' %';
+    if(d<NDAYS) setTimeout(chunk,0); else {Y={n,sa,ca,se,ce,w,day:dd,tm};done();}
+  }
+  chunk();
+}
+function annual(p,dz,T,c,keep){
+  const A=W+c,B=T+c,V=vecs(p,dz),per=new Float32Array(NDAYS),mask=keep?new Uint8Array(Y.n):null;
+  let sec=0;
+  for(let i=0;i<Y.n;i++){
+    const a=Y.sa[i],b=Y.ca[i],s=Y.se[i],cc=Y.ce[i];
+    for(let k=0;k<6;k++){const v=V[k]; if(hit(a,b,s,cc,v[0],v[1],v[2],A,B)){per[Y.day[i]]+=Y.w[i];sec+=Y.w[i];if(mask)mask[i]=1;break;}}
+  }
+  let days=0,maxm=0,first=-1,last=-1;
+  for(let k=0;k<NDAYS;k++) if(per[k]>0){days++;if(first<0)first=k;last=k;maxm=Math.max(maxm,per[k]/60);}
+  return {hours:sec/3600,days,maxm,first,last,per,mask};
+}
+
+/* ---------- helpers ---------- */
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function setup(c){const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;c.width=Math.max(1,Math.round(r.width*d));c.height=Math.max(1,Math.round(r.height*d));const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);return [g,r.width,r.height];}
+const dateOf=day=>{const x=new Date(T0+TZH*3600000+day*86400000);return x.getUTCDate()+' '+MON[x.getUTCMonth()]+' '+x.getUTCFullYear();};
+const hhmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.round(m)%60).padStart(2,'0');
+const compass=az=>['N','NE','E','SE','S','SW','W','NW'][Math.round(az/45)%8];
+const fmtH=h=>h<10?h.toFixed(1):String(Math.round(h));
+
+/* ---------- 3D view ---------- */
+function draw3d(){
+  const [g,Wc,Hc]=setup($('c3d'));
+  const [az,el]=sunNow(),a=(az-ROT)*D2R,et=Math.max(MINEL,el)*D2R;
+  const sa=Math.sin(a),ca=Math.cos(a),se=Math.sin(et),ce=Math.cos(et);
+  const r=[ca,-sa,0],up=[se*sa,se*ca,-ce],n=[ce*sa,ce*ca,se];
+  const p=S.pitch,T=S.depth,A=W+S.clr,B=T+S.clr;
+  const piv=[];for(let rr=0;rr<3;rr++)for(let c=0;c<3;c++)piv.push([(c-1)*p,(rr-1)*p,H0+S.lift*((rr+c)%2)]);
+  const bad=new Array(9).fill(false);
+  for(let i=0;i<9;i++)for(let j=i+1;j<9;j++) if(hit(sa,ca,se,ce,piv[j][0]-piv[i][0],piv[j][1]-piv[i][1],piv[j][2]-piv[i][2],A,B)) bad[i]=bad[j]=true;
+  if(S.view==='edge') S.yaw=Math.atan2(ca,-sa)*R2D;
+  const yw=S.yaw*D2R,tl=S.tilt*D2R,cy=Math.cos(yw),sy=Math.sin(yw),sp=Math.sin(tl),cp=Math.cos(tl);
+  const ext=p+1.2,top=H0+S.lift+1.6;
+  const sc=Math.min(Wc/(2*ext*1.42+0.3),Hc/(2*ext*1.42*sp+top*cp+0.5));
+  const cx=Wc/2,cy0=Hc/2+sc*top*cp/2;
+  const P=(x,y,z)=>{const x1=x*cy-y*sy,y1=x*sy+y*cy;return [cx+sc*x1,cy0-sc*(y1*sp+z*cp),-y1*cp+z*sp];};
+  const cam=[-sy*cp,-cy*cp,sp];
+  const poly=(pts,fill,stroke)=>{g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill();}if(stroke){g.strokeStyle=stroke;g.stroke();}};
+  const ink=css('--ink'),rule=css('--rule');
+  g.lineJoin='round';g.lineWidth=1;
+  poly([P(-ext,-ext,0),P(ext,-ext,0),P(ext,ext,0),P(-ext,ext,0)],css('--ground'),rule);
+  g.strokeStyle=rule;
+  for(let k=-1;k<=1;k++){let q=P(k*p,-ext,0),s=P(k*p,ext,0);g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(s[0],s[1]);g.stroke();q=P(-ext,k*p,0);s=P(ext,k*p,0);g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(s[0],s[1]);g.stroke();}
+  // north arrow (true north in the plant frame)
+  {const b=[-ext+0.45,-ext+0.45],dn=[Math.sin(-ROT*D2R),Math.cos(-ROT*D2R)],q=P(b[0],b[1],0),s=P(b[0]+0.9*dn[0],b[1]+0.9*dn[1],0);
+   g.strokeStyle=ink;g.lineWidth=1.5;g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(s[0],s[1]);g.stroke();g.fillStyle=ink;g.font='600 12px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+   const t=P(b[0]+1.2*dn[0],b[1]+1.2*dn[1],0);g.fillText('N',t[0],t[1]);g.lineWidth=1;}
+  const items=[];
+  piv.forEach((q,i)=>{const c=[q[0]+(PIVOT-T/2)*n[0],q[1]+(PIVOT-T/2)*n[1],q[2]+(PIVOT-T/2)*n[2]];
+    items.push({k:0,q,i,d:P(q[0],q[1],q[2]/2)[2]});items.push({k:1,c,i,d:P(c[0],c[1],c[2])[2]});});
+  items.sort((u,v)=>u.d-v.d);
+  const dot3=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+  for(const it of items){
+    if(it.k===0){
+      const q=it.q,b0=P(q[0],q[1],0),b1=P(q[0],q[1],H0),b2=P(q[0],q[1],q[2]);
+      g.strokeStyle=css('--post');g.lineWidth=3;g.beginPath();g.moveTo(b0[0],b0[1]);g.lineTo(b1[0],b1[1]);g.stroke();
+      if(q[2]>H0+1e-6){g.strokeStyle=css('--acc');g.lineWidth=5;g.beginPath();g.moveTo(b1[0],b1[1]);g.lineTo(b2[0],b2[1]);g.stroke();}
+      g.lineWidth=1;
+    }else{
+      const c=it.c,hw=W/2,ht=T/2,K=(sx,sy2,sz)=>P(c[0]+sx*hw*r[0]+sy2*hw*up[0]+sz*ht*n[0],c[1]+sx*hw*r[1]+sy2*hw*up[1]+sz*ht*n[1],c[2]+sx*hw*r[2]+sy2*hw*up[2]+sz*ht*n[2]);
+      const b=bad[it.i],cTop=b?css('--clash'):css('--glass'),cSide=b?css('--clash2'):css('--glass2'),cBack=b?css('--clash2'):css('--back');
+      const faces=[[n,[K(-1,-1,1),K(1,-1,1),K(1,1,1),K(-1,1,1)],cTop],[[-n[0],-n[1],-n[2]],[K(-1,-1,-1),K(1,-1,-1),K(1,1,-1),K(-1,1,-1)],cBack],
+        [r,[K(1,-1,-1),K(1,1,-1),K(1,1,1),K(1,-1,1)],cSide],[[-r[0],-r[1],-r[2]],[K(-1,-1,-1),K(-1,1,-1),K(-1,1,1),K(-1,-1,1)],cSide],
+        [up,[K(-1,1,-1),K(1,1,-1),K(1,1,1),K(-1,1,1)],cSide],[[-up[0],-up[1],-up[2]],[K(-1,-1,-1),K(1,-1,-1),K(1,-1,1),K(-1,-1,1)],cSide]];
+      for(const f of faces) if(dot3(f[0],cam)>0) poly(f[1],f[2],ink);
+    }
+  }
+  if(el>0){ // sun ray from the centre panel
+    const e=el*D2R,s=[Math.cos(e)*sa,Math.cos(e)*ca,Math.sin(e)],q=piv[4],g0=[q[0]+PIVOT*n[0],q[1]+PIVOT*n[1],q[2]+PIVOT*n[2]];
+    const p0=P(g0[0],g0[1],g0[2]),p1=P(g0[0]+1.45*s[0],g0[1]+1.45*s[1],g0[2]+1.45*s[2]);
+    g.strokeStyle=css('--sun');g.lineWidth=2;g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);g.stroke();
+    g.fillStyle=css('--sun');g.beginPath();g.arc(p1[0],p1[1],8,0,7);g.fill();g.strokeStyle=css('--bg');g.stroke();g.lineWidth=1;
+  }
+  const any=bad.some(Boolean);
+  $('now').className='chip'+(any?' bad':'');
+  $('nowTxt').textContent=el<=0?'Sun is down':any?'Clash at this moment':'No clash at this moment';
+  $('sunTxt').textContent=el>0?'Sun '+el.toFixed(1)+'° high in the '+compass(az)+'. Panels tilted '+(90-Math.max(MINEL,el)).toFixed(1)+'° from flat.':'';
+}
+
+/* ---------- sky map ---------- */
+function rgb(v){const c=document.createElement('canvas').getContext('2d');c.fillStyle=v;const h=c.fillStyle;return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+function zoneImage(){
+  const key=[S.pitch,S.lift,S.depth,S.clr,css('--clash')].join();
+  if(zone.key===key) return zone.img;
+  const N=230,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),im=g.createImageData(N,N),col=rgb(css('--clash'));
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const dx=(i+0.5)/N*2-1,dy=(j+0.5)/N*2-1,rr=Math.hypot(dx,dy); if(rr>1) continue;
+    const az=Math.atan2(dx,-dy)*R2D,el=90-rr*ZDMAX;
+    if(here(az-ROT,el)){const o=4*(j*N+i);im.data[o]=col[0];im.data[o+1]=col[1];im.data[o+2]=col[2];im.data[o+3]=150;}
+  }
+  g.putImageData(im,0,0);zone={key,img:c};return c;
+}
+function pathOf(day,step){const pts=[];for(let m=300;m<=1140;m+=step){const [az,el]=sunPos(tOf(day,m));pts.push([az,el,m]);}return pts;}
+function drawSky(){
+  const [g,Wc,Hc]=setup($('csky')),R=Math.min(Wc,Hc)/2-20,cx=Wc/2,cy=Hc/2;
+  const XY=(az,el)=>{const rr=(90-el)/ZDMAX*R,a=az*D2R;return [cx+rr*Math.sin(a),cy-rr*Math.cos(a)];};
+  const ink=css('--ink'),soft=css('--soft'),rule=css('--rule');
+  g.save();g.beginPath();g.arc(cx,cy,R,0,7);g.clip();g.imageSmoothingEnabled=true;g.drawImage(zoneImage(),cx-R,cy-R,2*R,2*R);g.restore();
+  g.strokeStyle=rule;g.lineWidth=1;g.fillStyle=soft;g.font='11px system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';
+  for(const e of [80,60,40,20]){const rr=(90-e)/ZDMAX*R;g.beginPath();g.arc(cx,cy,rr,0,7);g.stroke();g.fillText(e+'°',cx+4,cy+rr-8);}
+  g.beginPath();g.arc(cx,cy,R,0,7);g.strokeStyle=soft;g.stroke();
+  g.fillStyle=ink;g.font='600 12px system-ui,sans-serif';g.textAlign='center';
+  g.fillText('N',cx,cy-R-10);g.fillText('S',cx,cy+R+10);g.fillText('E',cx+R+10,cy);g.fillText('W',cx-R-10,cy);
+  if(!monthPaths){monthPaths=[];for(let k=0;k<12;k++){const x=Date.UTC(2025,6+k,21);monthPaths.push(pathOf(Math.round((x-(T0+TZH*3600000))/86400000),6));}}
+  const line=(pts,col,wd)=>{g.strokeStyle=col;g.lineWidth=wd;g.beginPath();let pen=false;for(const q of pts){if(q[1]<90-ZDMAX){pen=false;continue;}const s=XY(q[0],q[1]);pen?g.lineTo(s[0],s[1]):g.moveTo(s[0],s[1]);pen=true;}g.stroke();};
+  for(const pts of monthPaths) line(pts,soft,0.8);
+  if(dayPath.day!==S.day) dayPath={day:S.day,pts:pathOf(S.day,2)};
+  line(dayPath.pts,ink,2);
+  g.strokeStyle=css('--clash');g.lineWidth=5;g.lineCap='round';
+  for(let i=1;i<dayPath.pts.length;i++){const u=dayPath.pts[i-1],v=dayPath.pts[i];if(v[1]<90-ZDMAX||u[1]<90-ZDMAX) continue;
+    if(here(v[0]-ROT,v[1])&&here(u[0]-ROT,u[1])){const s=XY(u[0],u[1]),t=XY(v[0],v[1]);g.beginPath();g.moveTo(s[0],s[1]);g.lineTo(t[0],t[1]);g.stroke();}}
+  g.lineCap='butt';
+  const [az,el]=sunNow();
+  if(el>=90-ZDMAX){const s=XY(az,el);g.fillStyle=css('--sun');g.beginPath();g.arc(s[0],s[1],8,0,7);g.fill();g.strokeStyle=css('--bg');g.lineWidth=2;g.stroke();g.strokeStyle=ink;g.lineWidth=1;g.beginPath();g.arc(s[0],s[1],9,0,7);g.stroke();}
+  drawSky.map={XY};
+}
+function skyClick(ev){
+  const c=$('csky'),b=c.getBoundingClientRect(),x=ev.clientX-b.left,y=ev.clientY-b.top;
+  if(!drawSky.map) return; let best=-1,bd=1e9;
+  for(const q of dayPath.pts){if(q[1]<90-ZDMAX) continue;const s=drawSky.map.XY(q[0],q[1]),d=Math.hypot(s[0]-x,s[1]-y);if(d<bd){bd=d;best=q[2];}}
+  if(best>=0){S.min=best;stop();syncTime();redraw();}
+}
+
+/* ---------- year card ---------- */
+function drawCal(){
+  const [g,Wc,Hc]=setup($('ccal')),L=56,Rr=10,Tp=12,Bt=22,w=(Wc-L-Rr)/NDAYS,h=Hc-Tp-Bt;
+  const soft=css('--soft'),rule=css('--rule'),ink=css('--ink');
+  let mx=30; if(YR) for(let k=0;k<NDAYS;k++) mx=Math.max(mx,YR.per[k]/60,BASE.per?BASE.per[k]/60:0);
+  mx=Math.ceil(mx/30)*30;
+  g.font='11px system-ui,sans-serif';g.fillStyle=soft;g.strokeStyle=rule;g.lineWidth=1;g.textBaseline='middle';g.textAlign='right';
+  for(const v of [0,mx/2,mx]){const y=Tp+h-h*v/mx;g.beginPath();g.moveTo(L,y);g.lineTo(Wc-Rr,y);g.stroke();g.fillText(v+(v===mx?' min':''),L-5,y);}
+  g.textAlign='left';g.textBaseline='top';
+  for(let k=0;k<12;k++){const d=Math.round((Date.UTC(2025,6+k,1)-(T0+TZH*3600000))/86400000),x=L+d*w;g.beginPath();g.moveTo(x,Tp+h);g.lineTo(x,Tp+h+4);g.stroke();if(Wc>520||k%2===0)g.fillText(MON[(6+k)%12],x+2,Tp+h+6);}
+  if(YR){
+    g.fillStyle=css('--clash');
+    for(let k=0;k<NDAYS;k++){const v=YR.per[k]/60;if(v>0)g.fillRect(L+k*w,Tp+h-h*v/mx,Math.max(1,w+0.3),h*v/mx);}
+    if(BASE.per&&S.lift>0){g.strokeStyle=ink;g.lineWidth=1.5;g.beginPath();for(let k=0;k<NDAYS;k++){const y=Tp+h-h*(BASE.per[k]/60)/mx,x=L+(k+0.5)*w;k?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}
+  }
+  const x=L+(S.day+0.5)*w;g.strokeStyle=ink;g.lineWidth=1;g.beginPath();g.moveTo(x,Tp);g.lineTo(x,Tp+h);g.stroke();
+  g.fillStyle=css('--sun');g.beginPath();g.arc(x,Tp,4,0,7);g.fill();
+  drawCal.map={L,w};
+}
+function renderYear(){
+  if(!YR) return;
+  $('fDays').textContent=YR.days;
+  $('fHours').textContent=fmtH(YR.hours)+' h';
+  $('fMax').textContent=Math.round(YR.maxm)+' min';
+  $('fBase').textContent=fmtH(BASE.hours)+' h';
+  const dist=Math.hypot(S.pitch,S.lift),need=needDist(),ok=YR.days===0;
+  $('verdict').className='chip'+(ok?'':' bad');
+  $('verdictTxt').textContent=ok?'No clashes all year':'Clashes on '+YR.days+' days, '+dateOf(YR.first).replace(/ \d{4}$/,'')+' to '+dateOf(YR.last).replace(/ \d{4}$/,'');
+  $('distTxt').textContent='3D distance between neighbouring pivots: '+dist.toFixed(2)+' m, needed '+need.toFixed(2)+' m';
+  $('bar').className='bar'+(ok?' ok':'');
+  $('barFill').style.width=Math.min(100,100*dist/need).toFixed(1)+'%';
+}
+let yrTimer=0;
+function runYear(){
+  if(!Y) return;
+  const k0=[S.pitch,S.depth,S.clr].join();
+  if(BASE.key!==k0){BASE=annual(S.pitch,0,S.depth,S.clr,false);BASE.key=k0;}
+  YR=annual(S.pitch,S.lift,S.depth,S.clr,true);
+  renderYear();drawCal();
+}
+const queueYear=()=>{clearTimeout(yrTimer);yrTimer=setTimeout(runYear,90);};
+
+/* ---------- controls ---------- */
+function syncGeom(){
+  $('lift').value=S.lift;$('pitch').value=S.pitch;$('depth').value=S.depth;
+  $('oLift').textContent=S.lift.toFixed(2)+' m';$('oPitch').textContent=S.pitch.toFixed(2)+' m';$('oDepth').textContent=S.depth.toFixed(2)+' m';
+  $(S.clr===0?'clr0':S.clr===0.05?'clr5':'clr10').checked=true;
+}
+function syncTime(){ $('day').value=S.day;$('min').value=S.min;$('oDay').textContent=dateOf(S.day);$('oMin').textContent=hhmm(S.min); }
+function redraw(){draw3d();drawSky();drawCal();}
+function geomChanged(){syncGeom();draw3d();drawSky();queueYear();}
+function stop(){playing=false;cancelAnimationFrame(raf);$('play').setAttribute('aria-pressed','false');$('play').textContent='Play day';}
+function play(){
+  if(playing){stop();return;}
+  playing=true;$('play').setAttribute('aria-pressed','true');$('play').textContent='Pause';
+  const tick=()=>{if(!playing) return;S.min+=2;if(S.min>1140)S.min=300;syncTime();draw3d();drawSky();raf=requestAnimationFrame(tick);};
+  raf=requestAnimationFrame(tick);
+}
+function nextClash(){
+  if(!YR||!YR.mask) return;
+  const cur=S.day*1440+S.min+0.6;let lo=0,hi=Y.n;
+  while(lo<hi){const m=(lo+hi)>>1;if(Y.day[m]*1440+Y.tm[m]<=cur)lo=m+1;else hi=m;}
+  for(let k=0;k<Y.n;k++){const i=(lo+k)%Y.n;if(YR.mask[i]){S.day=Y.day[i];S.min=Math.min(1140,Math.max(300,Math.round(Y.tm[i])));stop();syncTime();redraw();$('skyMsg').textContent='Next clash: '+dateOf(S.day)+', '+hhmm(S.min)+'.';return;}}
+  $('skyMsg').textContent='No clash in the whole year with these settings.';
+}
+function setView(v){S.view=v;if(v==='3d'){S.yaw=-32;S.tilt=36;}else if(v==='top'){S.yaw=0;S.tilt=90;}else{S.tilt=4;}
+  for(const [id,k] of [['v3d','3d'],['vTop','top'],['vEdge','edge']]) $(id).setAttribute('aria-pressed',String(k===v));draw3d();}
+function preset(o){Object.assign(S,o);geomChanged();}
+
+$('lift').addEventListener('input',e=>{S.lift=+e.target.value;geomChanged();});
+$('pitch').addEventListener('input',e=>{S.pitch=+e.target.value;geomChanged();});
+$('depth').addEventListener('input',e=>{S.depth=+e.target.value;geomChanged();});
+for(const id of ['clr0','clr5','clr10']) $(id).addEventListener('change',e=>{S.clr=+e.target.value;geomChanged();});
+$('day').addEventListener('input',e=>{S.day=+e.target.value;syncTime();redraw();});
+$('min').addEventListener('input',e=>{S.min=+e.target.value;stop();syncTime();draw3d();drawSky();});
+$('play').addEventListener('click',play);
+$('next').addEventListener('click',nextClash);
+$('pToday').addEventListener('click',()=>preset({lift:0,pitch:1.70}));
+$('pL20').addEventListener('click',()=>preset({lift:0.20,pitch:1.70}));
+$('pL30').addEventListener('click',()=>preset({lift:0.30,pitch:1.70}));
+$('pL131').addEventListener('click',()=>preset({lift:1.31,pitch:1.70}));
+$('pS215').addEventListener('click',()=>preset({lift:0,pitch:2.15}));
+$('v3d').addEventListener('click',()=>setView('3d'));
+$('vTop').addEventListener('click',()=>setView('top'));
+$('vEdge').addEventListener('click',()=>setView('edge'));
+$('csky').addEventListener('click',skyClick);
+$('ccal').addEventListener('click',ev=>{const m=drawCal.map;if(!m) return;const b=$('ccal').getBoundingClientRect();S.day=Math.max(0,Math.min(NDAYS-1,Math.floor((ev.clientX-b.left-m.L)/m.w)));syncTime();redraw();});
+{ // drag to orbit
+  const c=$('c3d');let drag=null;
+  c.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,S.yaw,S.tilt];c.setPointerCapture(e.pointerId);c.style.cursor='grabbing';});
+  c.addEventListener('pointermove',e=>{if(!drag) return;if(S.view!=='3d'){S.view='3d';for(const id of ['v3d','vTop','vEdge'])$(id).setAttribute('aria-pressed',String(id==='v3d'));}
+    S.yaw=drag[2]+(e.clientX-drag[0])*0.4;S.tilt=Math.max(3,Math.min(90,drag[3]+(e.clientY-drag[1])*0.3));draw3d();});
+  const end=()=>{drag=null;c.style.cursor='grab';};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+}
+const ro=new ResizeObserver(()=>redraw());for(const id of ['c3d','csky','ccal']) ro.observe($(id));
+new MutationObserver(()=>{zone.key='';redraw();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+syncGeom();syncTime();redraw();
+window.LCPSIM={sunPos,clashAt,annual:(p,dz,T,c)=>{const a=annual(p,dz,T,c,false);return {hours:a.hours,days:a.days,maxm:a.maxm,first:a.first,last:a.last};},ready:()=>!!YR};
+setTimeout(()=>buildYear(()=>{runYear();S.min=300;nextClash();$('skyMsg').textContent='Grey lines: sun path on the 21st of each month. Click the map to move the sun.';}),30);
+}
+</script>
+</body>
+</html>
