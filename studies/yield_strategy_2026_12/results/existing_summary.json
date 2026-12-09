@@ -1,0 +1,69 @@
+{
+  "contour": {
+    "points": 76,
+    "az_min": 32.0,
+    "az_max": 339.0,
+    "el_min": 75.2784,
+    "el_max": 82.82946815
+  },
+  "clash_contour_half": {
+    "ideal_motor_days_with_clearance_violation": 113,
+    "ideal_motor_clearance_violation_minutes": 3854.9333333333334,
+    "ideal_motor_days_with_physical_contact": 82,
+    "ideal_motor_physical_contact_minutes": 1486.25,
+    "days": 113,
+    "off_sun_hours": 72.47,
+    "loss_pct_of_annual_dni": 0.9477261107815008,
+    "days_with_clearance_violation": 113,
+    "clearance_violation_minutes": 3851.5666666666666,
+    "days_with_physical_contact": 82,
+    "physical_contact_minutes": 1485.4666666666667,
+    "days_failing_any_scenario": 113,
+    "max_table_az_rate_deg_per_min": 4.943600000000014,
+    "max_table_el_rate_deg_per_min": 12.404177400000023,
+    "generator_log_tail": [
+      "Generating Clash Contour Strategy using /tmp/tmpet4bv3ah/Safe Elevation Contours/season_contour.json"
+    ]
+  },
+  "clash_contour_all": {
+    "ideal_motor_days_with_clearance_violation": 113,
+    "ideal_motor_clearance_violation_minutes": 179.33333333333334,
+    "ideal_motor_days_with_physical_contact": 0,
+    "ideal_motor_physical_contact_minutes": 0.0,
+    "days": 113,
+    "off_sun_hours": 72.47,
+    "loss_pct_of_annual_dni": 1.8954522215630016,
+    "days_with_clearance_violation": 113,
+    "clearance_violation_minutes": 224.43333333333334,
+    "days_with_physical_contact": 6,
+    "physical_contact_minutes": 0.85,
+    "days_failing_any_scenario": 113,
+    "max_table_az_rate_deg_per_min": 4.943600000000014,
+    "max_table_el_rate_deg_per_min": 12.404177400000023,
+    "generator_log_tail": [
+      "Generating Clash Contour Strategy using /tmp/tmpet4bv3ah/Safe Elevation Contours/season_contour.json"
+    ]
+  },
+  "counter_rotation_half": {
+    "ideal_motor_days_with_clearance_violation": 96,
+    "ideal_motor_clearance_violation_minutes": 1590.7333333333333,
+    "ideal_motor_days_with_physical_contact": 46,
+    "ideal_motor_physical_contact_minutes": 325.18333333333334,
+    "days": 115,
+    "off_sun_hours": 171.07583333333335,
+    "loss_pct_of_annual_dni": 2.2693589058997508,
+    "days_with_clearance_violation": 107,
+    "clearance_violation_minutes": 1895.3166666666666,
+    "days_with_physical_contact": 86,
+    "physical_contact_minutes": 495.28333333333336,
+    "days_failing_any_scenario": 113,
+    "max_table_az_rate_deg_per_min": 81.55529999999993,
+    "max_table_el_rate_deg_per_min": 4.988487860000006,
+    "generator_log_tail": [
+      " ...",
+      " 'STOW', 'STOW', 'STOW', 'STOW', 'STOW', 'STOW', 'STOW', 'STOW', 'STOW',",
+      " 'STOW']",
+      "Length: 1558, dtype: str"
+    ]
+  }
+}

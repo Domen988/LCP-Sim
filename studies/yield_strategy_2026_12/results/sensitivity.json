@@ -1,0 +1,182 @@
+{
+  "headline: depth 0.15 m, 5 cm, motor 5": {
+    "event_days": 125,
+    "tt_clash_hours": 64.38972222222222,
+    "bound_all_pct": 1.6909538740808614,
+    "bound_half_pct": 0.8454769370404307,
+    "all_feasible_days": 125,
+    "half_feasible_days": 82,
+    "all_off_hours": 112.09277777777778,
+    "half_off_hours_on_feasible_days": 88.19583333333334,
+    "all_loss_pct": 2.953575615625748,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 2.544700563335964,
+    "best_choice_days": {
+      "half": 77,
+      "all": 48
+    },
+    "half_loss_pct_on_its_days": 1.1497241088760968,
+    "all_loss_pct_on_those_days": 1.5579244901861078
+  },
+  "no margins (plan at 5, no timing, no pointing)": {
+    "event_days": 115,
+    "tt_clash_hours": 64.38972222222223,
+    "bound_all_pct": 1.6909538740808612,
+    "bound_half_pct": 0.8454769370404306,
+    "all_feasible_days": 115,
+    "half_feasible_days": 105,
+    "all_off_hours": 73.9813888888889,
+    "half_off_hours_on_feasible_days": 119.42027777777778,
+    "all_loss_pct": 1.9404834940147389,
+    "all_verify_fail_days": 114,
+    "half_verify_fail_days": 103,
+    "best_loss_pct": 0.0021631852193541587,
+    "best_choice_days": {
+      "none": 113,
+      "half": 1,
+      "all": 1
+    },
+    "half_loss_pct_on_its_days": 0.0022315459032974175,
+    "all_loss_pct_on_those_days": 0.002094993764615179
+  },
+  "timing margin 10 s instead of 30 s": {
+    "event_days": 125,
+    "tt_clash_hours": 64.38972222222222,
+    "bound_all_pct": 1.6909538740808614,
+    "bound_half_pct": 0.8454769370404307,
+    "all_feasible_days": 125,
+    "half_feasible_days": 83,
+    "all_off_hours": 102.14166666666667,
+    "half_off_hours_on_feasible_days": 88.39055555555554,
+    "all_loss_pct": 2.6894005142067385,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 2.4224434589708186,
+    "best_choice_days": {
+      "all": 71,
+      "half": 54
+    },
+    "half_loss_pct_on_its_days": 1.1487832495218042,
+    "all_loss_pct_on_those_days": 1.3814878549509364
+  },
+  "motor 2.5 deg/min": {
+    "event_days": 125,
+    "tt_clash_hours": 64.77583333333334,
+    "bound_all_pct": 1.6988571214498929,
+    "bound_half_pct": 0.8494285607249464,
+    "all_feasible_days": 125,
+    "half_feasible_days": 25,
+    "all_off_hours": 109.83916666666666,
+    "half_off_hours_on_feasible_days": 11.390555555555556,
+    "all_loss_pct": 2.9045371129142974,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 2.839677197918144,
+    "best_choice_days": {
+      "all": 100,
+      "half": 25
+    },
+    "half_loss_pct_on_its_days": 0.1566739324153586,
+    "all_loss_pct_on_those_days": 0.2215338474115125
+  },
+  "motor 10 deg/min": {
+    "event_days": 125,
+    "tt_clash_hours": 64.48527777777778,
+    "bound_all_pct": 1.6934027601727755,
+    "bound_half_pct": 0.8467013800863877,
+    "all_feasible_days": 125,
+    "half_feasible_days": 125,
+    "all_off_hours": 104.18833333333332,
+    "half_off_hours_on_feasible_days": 143.00972222222217,
+    "all_loss_pct": 2.745392378988591,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 1.871198232295505,
+    "best_choice_days": {
+      "half": 125
+    },
+    "half_loss_pct_on_its_days": 1.871198232295505,
+    "all_loss_pct_on_those_days": 2.745392378988591
+  },
+  "motor 20 deg/min": {
+    "event_days": 125,
+    "tt_clash_hours": 64.48527777777778,
+    "bound_all_pct": 1.6934027601727755,
+    "bound_half_pct": 0.8467013800863877,
+    "all_feasible_days": 125,
+    "half_feasible_days": 125,
+    "all_off_hours": 100.17361111111111,
+    "half_off_hours_on_feasible_days": 119.34666666666665,
+    "all_loss_pct": 2.6377924952175356,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 1.569314387843962,
+    "best_choice_days": {
+      "half": 125
+    },
+    "half_loss_pct_on_its_days": 1.569314387843962,
+    "all_loss_pct_on_those_days": 2.6377924952175356
+  },
+  "clearance 10 cm": {
+    "event_days": 174,
+    "tt_clash_hours": 120.93277777777779,
+    "bound_all_pct": 3.201015289163958,
+    "bound_half_pct": 1.600507644581979,
+    "all_feasible_days": 174,
+    "half_feasible_days": 81,
+    "all_off_hours": 217.17166666666665,
+    "half_off_hours_on_feasible_days": 64.78166666666667,
+    "all_loss_pct": 5.786727620918266,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 5.033608431646629,
+    "best_choice_days": {
+      "all": 93,
+      "half": 81
+    },
+    "half_loss_pct_on_its_days": 0.8841477521433563,
+    "all_loss_pct_on_those_days": 1.6372669414149938
+  },
+  "depth 0.30 m": {
+    "event_days": 192,
+    "tt_clash_hours": 147.7441666666667,
+    "bound_all_pct": 3.952396638544845,
+    "bound_half_pct": 1.9761983192724224,
+    "all_feasible_days": 192,
+    "half_feasible_days": 101,
+    "all_off_hours": 254.40361111111113,
+    "half_off_hours_on_feasible_days": 138.3202777777778,
+    "all_loss_pct": 6.835493280368543,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 5.495079321115278,
+    "best_choice_days": {
+      "half": 101,
+      "all": 91
+    },
+    "half_loss_pct_on_its_days": 1.8919578974722333,
+    "all_loss_pct_on_those_days": 3.232371856725497
+  },
+  "depth 0.45 m": {
+    "event_days": 232,
+    "tt_clash_hours": 269.7188888888889,
+    "bound_all_pct": 7.373782789744336,
+    "bound_half_pct": 3.686891394872168,
+    "all_feasible_days": 213,
+    "half_feasible_days": 110,
+    "all_off_hours": 417.88611111111106,
+    "half_off_hours_on_feasible_days": 242.01111111111112,
+    "all_loss_pct": 11.528630034015048,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 9.626016198280885,
+    "best_choice_days": {
+      "half": 110,
+      "all": 103,
+      "none": 19
+    },
+    "half_loss_pct_on_its_days": 3.461068714636886,
+    "all_loss_pct_on_those_days": 5.36368255037105
+  }
+}

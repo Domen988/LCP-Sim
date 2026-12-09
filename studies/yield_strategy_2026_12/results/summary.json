@@ -1,0 +1,33 @@
+{
+  "inputs": {
+    "depth": 0.15,
+    "clearance": 0.05,
+    "pitch": 1.7,
+    "v_motor": 5.0,
+    "v_plan": 4.0,
+    "time_margin_s": 30.0,
+    "pointing_margin_deg": 0.5,
+    "annual_dni_kwh_m2": 2285.421504612427
+  },
+  "headline": {
+    "event_days": 125,
+    "tt_clash_hours": 64.38972222222222,
+    "bound_all_pct": 1.6909538740808614,
+    "bound_half_pct": 0.8454769370404307,
+    "all_feasible_days": 125,
+    "half_feasible_days": 82,
+    "all_off_hours": 112.09277777777778,
+    "half_off_hours_on_feasible_days": 88.19583333333334,
+    "all_loss_pct": 2.953575615625748,
+    "all_verify_fail_days": 0,
+    "half_verify_fail_days": 0,
+    "best_loss_pct": 2.544700563335964,
+    "best_choice_days": {
+      "half": 77,
+      "all": 48
+    },
+    "half_loss_pct_on_its_days": 1.1497241088760968,
+    "all_loss_pct_on_those_days": 1.5579244901861078
+  },
+  "table_rows": 10532
+}
