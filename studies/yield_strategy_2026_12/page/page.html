@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LCP clash avoidance by software</title>
+<meta name="claude:search" content="Engineering briefing with interactive 3D models of a field of sun-tracking light-concentrating panels. Shows how every second panel in a checkerboard steps aside at midday so neighbours never touch, with a time slider, a day chart and a map of safe poses. Compares wider spacing and raising panels, and describes the controller lookup table and the rollout steps.">
+<style>
+/* VOICE work: a briefing for the engineering team, sober and exact
+   IDEA a test-rig bench sheet: the rig, its chart and its readings side by side, then the plan
+   COLOUR white ground, ink, blue tracking group, orange yielding group, red for clashes, amber sun
+   TYPE system sans (the file must work offline), Georgia for titles
+   LAYOUT each bench is controls | rig | chart; text columns stay near 70 characters; phone stacks everything */
+:root{color-scheme:light;--bg:#ffffff;--panel:#f5f6fa;--ink:#14110f;--soft:#5c5a57;--rule:#dfe0e6;--acc:#1d2bd8;
+--a:#257de0;--a2:#1a5fb0;--b:#f47230;--b2:#c9561c;--back:#a3a8b6;--clash:#dc3c3d;--clash2:#a3171c;--unsafe:#f7cccc;
+--sun:#e8a700;--good:#008a17;--ground:#eceef3;--post:#6b6f7a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0e18;--panel:#151728;--ink:#ecebf2;--soft:#a5a6b5;--rule:#2a2c3d;--acc:#8d96ff;
+--a:#338ced;--a2:#2467b5;--b:#e76624;--b2:#b04c18;--back:#5b6072;--clash:#eb6263;--clash2:#b53b3c;--unsafe:#5b2529;
+--sun:#ffc23d;--good:#0aac23;--ground:#1a1d30;--post:#8a8fa3}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0e18;--panel:#151728;--ink:#ecebf2;--soft:#a5a6b5;--rule:#2a2c3d;--acc:#8d96ff;
+--a:#338ced;--a2:#2467b5;--b:#e76624;--b2:#b04c18;--back:#5b6072;--clash:#eb6263;--clash2:#b53b3c;--unsafe:#5b2529;
+--sun:#ffc23d;--good:#0aac23;--ground:#1a1d30;--post:#8a8fa3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15.5px/1.55 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:1280px;margin:0 auto;padding:22px max(3vw,16px) 56px}
+h1{font:600 clamp(30px,4vw,44px)/1.08 Georgia,"Iowan Old Style","Times New Roman",serif;margin:0 0 10px;letter-spacing:-.01em;text-wrap:balance}
+h2{font:600 clamp(22px,2.4vw,28px)/1.15 Georgia,"Iowan Old Style","Times New Roman",serif;margin:0 0 8px;text-wrap:balance}
+h3{font-size:15.5px;margin:0 0 6px;font-weight:650}
+h4{font-size:14px;margin:14px 0 4px;font-weight:650}
+p{margin:0 0 10px}
+.eyebrow{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:0 0 8px}
+.lede{font-size:17.5px;max-width:70ch;margin:0 0 18px}
+.txt{max-width:72ch}
+.soft{color:var(--soft)}
+section{margin-top:46px;scroll-margin-top:12px}
+section>.intro{max-width:72ch;margin-bottom:14px}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 18px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:9px 0;margin-top:20px;font-size:14.5px}
+a{color:var(--acc)}
+nav.toc a{text-decoration:none;font-weight:600}
+nav.toc a:hover{text-decoration:underline}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px 24px;margin:4px 0 0}
+.figs div{border-top:2px solid var(--ink);padding-top:6px}
+.figs b{display:block;font-weight:650;font-size:clamp(24px,2.8vw,32px);line-height:1.12;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs span{color:var(--soft);font-size:14px}
+.figs.small b{font-size:clamp(19px,2vw,23px)}
+/* benches */
+.bench{display:grid;gap:14px;grid-template-columns:280px minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"ctrl view pose" "ctrl chart chart"}
+.bench .ctrl{grid-area:ctrl}.bench .view{grid-area:view;display:flex;flex-direction:column}.bench .pose{grid-area:pose;display:flex;flex-direction:column}.bench .chart{grid-area:chart}
+.alt{display:grid;gap:14px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+.alt .view{display:flex;flex-direction:column}
+.fig{position:relative;min-height:330px;flex:1;background:var(--bg);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fig.rig>canvas{cursor:grab;touch-action:pan-y}
+.fig.h260{min-height:260px;flex:none;height:260px}.fig.h230{min-height:230px;flex:none;height:230px}.fig.h300{min-height:300px;flex:none;height:300px}
+.strip{position:relative;height:42px;margin-top:8px}.strip>canvas{position:absolute;inset:0;width:100%;height:100%}
+#c1d{cursor:ew-resize;touch-action:pan-y}
+.sl{display:block;margin:0 0 8px}
+.sl>span{display:flex;justify-content:space-between;gap:8px;font-size:14.5px}
+output,.val{font-variant-numeric:tabular-nums;font-weight:650}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--acc);background:transparent}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:7px 8px;width:100%}
+.seg{display:flex;gap:6px;margin:4px 0 10px}
+.seg label{flex:1;text-align:center;border:1px solid var(--rule);border-radius:6px;padding:8px 6px;background:var(--bg);cursor:pointer;font-size:14px;line-height:1.25}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:650}
+.seg label:has(input:focus-visible),button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:8px 12px;min-height:38px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:active{transform:translateY(1px)}
+button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:650}
+button.go{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:650;width:100%}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.presets button{padding:7px 6px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-weight:650}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--good);flex:none}
+.bad .dot{background:var(--clash);border-radius:2px}
+.views{display:flex;gap:6px;margin-left:auto}
+.views button{padding:5px 10px;min-height:34px;font-size:14px}
+dl.read{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0;font-size:14.5px}
+dl.read dt{color:var(--soft)}dl.read dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.val.avoid{color:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px;color:var(--soft);margin-top:8px}
+.key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.key i.ln{height:3px;vertical-align:3px;border-radius:0}
+.cap{font-size:13.5px;color:var(--soft);margin:8px 0 0}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px 30px;align-items:start}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+ol.steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;gap:10px;max-width:80ch}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:0 10px;align-items:start}
+ol.steps li::before{content:counter(s);font:600 17px/30px Georgia,serif;width:30px;height:30px;border:1.5px solid var(--ink);border-radius:50%;text-align:center}
+ol.steps b{display:block}
+ul.tight{margin:0 0 10px;padding-left:1.15em}ul.tight li{margin:3px 0}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+thead th{font-weight:650;border-bottom:1.5px solid var(--ink);font-size:13.5px}
+tbody th{font-weight:600;white-space:nowrap}
+td{font-variant-numeric:tabular-nums}
+td.nw{white-space:nowrap}
+tr.pick th,tr.pick td{background:color-mix(in srgb,var(--acc) 9%,transparent);font-weight:650}
+tr.pick th:first-child{box-shadow:inset 3px 0 0 var(--acc);padding-left:9px}
+.meter{display:inline-block;width:70px;height:8px;background:var(--rule);border-radius:4px;vertical-align:1px;margin-right:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--a);border-radius:4px}
+.verdict{display:inline-block;border:1.5px solid var(--ink);border-radius:5px;padding:1px 8px;font-weight:650;font-size:13.5px;white-space:nowrap}
+pre{font:13px/1.5 ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:0}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 26px;margin:6px 0 4px}
+.flow .bx{border:1.5px solid var(--ink);border-radius:7px;padding:9px 11px;background:var(--bg);position:relative;font-size:14.5px}
+.flow .bx b{display:block}.flow .bx span{color:var(--soft);font-size:13.5px}
+.flow .bx.new{border-color:var(--b);box-shadow:inset 0 0 0 1px var(--b)}
+.flow .bx.arrow::after{content:"";position:absolute;right:-21px;top:50%;width:14px;height:2px;background:var(--ink)}
+.flow .bx.arrow::before{content:"";position:absolute;right:-22px;top:calc(50% - 4px);border:5px solid transparent;border-left-color:var(--ink);border-right:0;z-index:1}
+.flow .tag{font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--b2)}
+.ga{grid-column:3;grid-row:1}.gb{grid-column:3;grid-row:2}.oa{grid-column:4;grid-row:1}.ob{grid-column:4;grid-row:2}.c1{grid-column:1;grid-row:1/3;align-self:center}.c2{grid-column:2;grid-row:1/3;align-self:center}
+.sup{grid-column:1/5}
+#tip{position:fixed;z-index:5;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13.5px;line-height:1.4;padding:7px 10px;border-radius:6px;max-width:260px}
+footer{margin-top:46px;border-top:1px solid var(--rule);padding-top:14px;color:var(--soft);font-size:14px}
+footer ul{max-width:90ch}
+@media (max-width:1060px){.bench{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"ctrl ctrl" "view pose" "chart chart"}.two{grid-template-columns:1fr}}
+@media (max-width:760px){.bench{grid-template-columns:1fr;grid-template-areas:"view" "ctrl" "chart" "pose"}.alt{grid-template-columns:1fr}
+ .flow{grid-template-columns:1fr}.flow .bx{grid-column:1!important;grid-row:auto!important}.flow .bx.arrow::after,.flow .bx.arrow::before{display:none}.sup{grid-column:1}}
+@media (prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<p class="eyebrow">Koster plant · LCP tracker field · December 2026</p>
+<h1>Clash avoidance by software</h1>
+<p class="lede">From late October to late February the midday sun stands almost overhead at Koster, and neighbouring LCPs come closer than 5 cm to each other while they track it. The panels can stay where they are on the roof. Every second panel, in a checkerboard pattern, steps aside for part of the midday period and then returns to the sun. Only the tracker control software changes.</p>
+<div class="figs">
+<div><b data-v="tt_hours"></b><span>a year with neighbours closer than 5 cm today, on <span data-v="tt_days"></span> days, if every panel tracks</span></div>
+<div><b>0</b><span>panels moved, raised or modified</span></div>
+<div><b data-v="loss"></b><span>of the yearly direct sunlight given up by the avoidance move</span></div>
+<div><b data-v="motor"></b><span>azimuth drive speed needed; the elevation drive may be slower</span></div>
+</div>
+<nav class="toc" aria-label="Sections"><a href="#move">The move</a><a href="#numbers">Needs and cost</a><a href="#alternatives">Hardware alternatives</a><a href="#controller">Controller</a><a href="#rollout">Rollout</a><a href="#notes">Basis</a></nav>
+</header>
+
+<section id="move">
+<h2>The move, on any day of any year</h2>
+<p class="intro">A 4 × 4 field at the as-built pivot spacing of 1.70 m. Blue panels (group A) always track the sun. Orange panels (group B) follow the avoidance table. Pick a day, drag the time or press Play. Switch the avoidance off to see what the field does today.</p>
+<div class="bench">
+<div class="card ctrl">
+<h3>Day</h3>
+<label class="sl" for="season"><span>Season</span></label>
+<select id="season" aria-label="Season"></select>
+<label class="sl" for="day" style="margin-top:8px"><span>Date <output id="oDay"></output></span><input id="day" type="range" min="0" max="160" step="1"></label>
+<div class="presets"><button type="button" data-day="27">28 Oct</button><button type="button" data-day="50">20 Nov</button><button type="button" data-day="81">21 Dec</button><button type="button" data-day="116">25 Jan</button></div>
+<h3>Time</h3>
+<label class="sl" for="min"><span>Local time <output id="oMin"></output></span><input id="min" type="range" min="-150" max="150" step="0.1"></label>
+<button type="button" class="go" id="play" aria-pressed="false">Play</button>
+<h3 style="margin-top:14px">Group B</h3>
+<div class="seg" role="radiogroup" aria-label="Group B behaviour"><label><input type="radio" name="mode" value="1" checked>Avoidance on</label><label><input type="radio" name="mode" value="0">Off: all panels track</label></div>
+<div class="figs small" style="grid-template-columns:1fr">
+<div><b id="sTT"></b><span>clash this day if all panels track<br><span id="sTTw"></span></span></div>
+<div><b id="sAv"></b><span>group B off the sun with avoidance<br><span id="sAvw"></span></span></div>
+<div><b id="sGap"></b><span>smallest clearance between neighbours during the move</span></div>
+</div>
+<p class="cap">Solar noon <span id="sNoon"></span> SAST, declination <span id="sDec"></span>.</p>
+</div>
+<div class="card view">
+<div class="row" style="margin:0 0 8px"><span class="chip" id="b1chip"><span class="dot"></span><span id="b1chipT"></span></span>
+<span class="views"><button type="button" data-view="3d">3D</button><button type="button" data-view="top">Top</button></span></div>
+<div class="fig rig"><canvas id="c1" role="img" aria-label="3D view of a 4 by 4 panel field. Blue panels track the sun, orange panels follow the avoidance table, red panels clash."></canvas></div>
+<dl class="read">
+<dt>Time</dt><dd><span id="b1clock"></span>, <span id="b1rel"></span></dd>
+<dt>Sun</dt><dd id="rSun"></dd>
+<dt>Group A</dt><dd id="rA"></dd>
+<dt>Group B</dt><dd id="rB"></dd>
+<dt>Group B mode</dt><dd><span class="val" id="rMode"></span></dd>
+</dl>
+<div class="key"><span><i style="background:var(--a)"></i>Group A, tracking</span><span><i style="background:var(--b)"></i>Group B, yielding</span><span><i style="background:var(--clash)"></i>closer than 5 cm</span><span>Drag the view to turn it.</span></div>
+</div>
+<div class="card pose">
+<h3>Where may a group B panel stand right now?</h3>
+<div class="fig"><canvas id="c1p" role="img" aria-label="Map of all poses of a group B panel. Red poses are closer than 5 cm to a tracking neighbour."></canvas></div>
+<div class="key"><span><i style="background:var(--unsafe)"></i>closer than 5 cm to a neighbour</span><span><i style="background:var(--clash);opacity:.75"></i>boxes overlap</span><span><i style="background:var(--a);border-radius:50%;width:10px"></i>group A</span><span><i style="background:var(--b);border-radius:50%;width:10px"></i>group B</span></div>
+<p class="cap">Across: compass direction the panel faces. Up: its elevation. The red area belongs to this moment and moves with the sun. Press Play and watch the orange dot stay in the free area. Dashed lines: today's paths of the two groups.</p>
+</div>
+<div class="card chart">
+<h3>The day at a glance</h3>
+<div class="fig h300"><canvas id="c1d" role="img" aria-label="Elevation and azimuth of both panel groups through the midday period."></canvas></div>
+<div class="key"><span><i style="background:var(--clash)"></i>clash if all panels track</span><span><i style="background:var(--b)"></i>group B in avoidance</span><span><i class="ln" style="background:var(--a)"></i>group A (the sun)</span><span><i class="ln" style="background:var(--b)"></i>group B</span><span>Drag in the chart to move the time.</span></div>
+</div>
+</div>
+<div class="cols" style="margin-top:18px">
+<div><h3>Why lowering alone is not enough</h3><p>In the map, group A sits inside the red area whenever the sun is high and near the diagonal of the grid. A group B panel that kept tracking would be at the same point, so it would clash. <span data-v="dip_note"></span></p></div>
+<div><h3>Why group B turns against the sun</h3><p>The free area lies to the side: at a lower elevation and turned away from the direction the neighbours face. As the sun moves on, the red area moves with it, and group B crosses to the other side by turning the opposite way. The two groups pass each other like meshing gears.</p></div>
+<div><h3>What group A does</h3><p>Nothing new. Group A stays on the sun all day, so half of the field delivers full light through every clash period. The roles can alternate from day to day, so every reactor receives the same light over the season.</p></div>
+</div>
+</section>
+
+<section id="numbers">
+<h2>What it needs and what it costs</h2>
+<div class="two">
+<div>
+<h3>Minutes per day, season 2026/27</h3>
+<div class="fig h260"><canvas id="cSeason" role="img" aria-label="Minutes per day through the season: clash if all panels track, and group B off the sun with avoidance."></canvas></div>
+<div class="key"><span><i class="ln" style="background:var(--clash)"></i>clash if all panels track</span><span><i style="background:var(--b)"></i>group B off the sun with avoidance</span></div>
+<p class="cap">Group B is off the sun longer than the clash lasts because it has to leave before the critical period and return after it, at the speed of the drives.</p>
+</div>
+<div class="figs small" style="grid-template-columns:1fr 1fr">
+<div><b data-v="avoid_days"></b><span>a year with an avoidance move, <span data-v="avoid_span"></span></span></div>
+<div><b data-v="off_hours"></b><span>a year group B is off the sun (half of the panels)</span></div>
+<div><b data-v="loss"></b><span>of yearly direct sunlight (DNI) given up, whole field</span></div>
+<div><b data-v="off_day_max"></b><span>longest move of a single day</span></div>
+<div><b data-v="el_min"></b><span>lowest elevation group B uses (drive limit 15°)</span></div>
+<div><b data-v="az_off"></b><span>largest azimuth difference between the groups</span></div>
+</div>
+</div>
+<div class="two" style="margin-top:26px">
+<div>
+<h3>Drive speed</h3>
+<div class="tw"><table>
+<thead><tr><th scope="col">Drive speed, both axes</th><th scope="col">Speed used in the plan</th><th scope="col">Days with a valid move</th><th scope="col">Group B off the sun</th><th scope="col">DNI given up</th></tr></thead>
+<tbody id="motorRows"></tbody>
+</table></div>
+<p class="cap">Season 2025/26, project sun tables. The plan uses 80 % of the drive speed; the rest is reserve for acceleration and following error. Rows without all days solved show no totals.</p>
+<h3 style="margin-top:18px">If the two axes differ</h3>
+<div class="tw"><table>
+<thead><tr><th scope="col">Azimuth drive</th><th scope="col">Elevation drive</th><th scope="col">Days with a valid move</th><th scope="col">Group B off the sun</th><th scope="col">DNI given up</th></tr></thead>
+<tbody id="axisRows"></tbody>
+</table></div>
+<p class="cap">Same season and reserves. Rows with totals passed all 27 error cases.</p>
+</div>
+<div class="txt">
+<p><b>The azimuth drive has to reach <span data-v="motor"></span>.</b> With less, some days have no valid move, whatever the elevation drive can do. For comparison, tracking alone needs <span data-v="sun_rate"></span> in azimuth at the December solstice.</p>
+<p>The elevation drive is less critical: <span data-v="el_note"></span></p>
+<p>With slower drives the days from mid-November to early December and in January have no valid move. Those are the days with the longest clash periods, 60 to 70 minutes.</p>
+<p>Faster drives shorten the move: <span data-v="fast_note"></span>.</p>
+<p class="soft" data-v="nomargin_note"></p>
+</div>
+</div>
+<div class="card" style="margin-top:26px">
+<h3>How it was checked</h3>
+<div class="cols">
+<ul class="tight">
+<li>Both groups simulated second by second with speed-limited drives, on every day with the sun above 65°, in five seasons: <span data-v="days_checked"></span> days.</li>
+<li>Each day in 27 cases: nominal, group B 30 s early or late, pointing errors of ±0.5° on either group, and all combinations.</li>
+<li>Result: <b data-v="verify_result"></b></li>
+</ul>
+<ul class="tight">
+<li>Sun positions: the project tables for 2025/26 and the SPA algorithm for 2026/27 to 2029/30. This page uses a third source, the NOAA equations.</li>
+<li>Clash test identical to LCP-Sim: 100,000 random panel pairs, no differences.</li>
+<li>This page runs the same table and the same lookup. <span data-v="page_check"></span></li>
+</ul>
+</div>
+</div>
+</section>
+
+<section id="alternatives">
+<h2>Two hardware alternatives</h2>
+<p class="intro">Both were analysed with the same clash model, and both change the installation. Each model shows one day, which you can change; the red strip under it marks the clash minutes of that day. The curves show the whole year.</p>
+
+<h3>Wider spacing</h3>
+<div class="alt">
+<div class="card view">
+<div class="row" style="margin:0 0 8px"><span class="chip" id="c2chip"><span class="dot"></span><span id="c2chipT"></span></span></div>
+<div class="fig rig"><canvas id="c2" role="img" aria-label="3D view of a 4 by 4 field at the chosen pivot spacing. The dashed square is the footprint of the field today."></canvas></div>
+<div class="strip"><canvas id="c2s" role="img" aria-label="Clash minutes on the chosen day at this spacing."></canvas></div>
+<label class="sl" for="c2t" style="margin-top:6px"><span>Time of day</span><input id="c2t" type="range" min="-270" max="270" step="0.5" value="-20"></label>
+<label class="sl" for="c2d"><span>Date <output id="c2dl"></output></span><input id="c2d" type="range" min="0" max="272" step="1"></label>
+<button type="button" id="c2play">Play the day</button>
+</div>
+<div>
+<div class="card">
+<label class="sl" for="c2v"><span>Pivot spacing, both directions <output id="c2val"></output></span><input id="c2v" type="range" min="1.70" max="2.30" step="0.01" value="1.70"></label>
+<div class="figs small" style="grid-template-columns:1fr 1fr">
+<div><b id="c2yr"></b><span>clash a year, on <span id="c2days"></span></span></div>
+<div><b id="c2dayv"></b><span>clash on <span id="c2dl2"></span></span></div>
+<div><b id="c2area"></b><span>roof area per panel</span></div>
+<div><b id="c2move"></b><span>outer panels of a 4 × 4 field move outwards</span></div>
+</div>
+<p style="margin:10px 0 0"><span class="verdict" id="c2need"></span></p>
+<div class="fig h230" style="margin-top:10px"><canvas id="c2c" role="img" aria-label="Clash hours per year against pivot spacing."></canvas></div>
+</div>
+<div class="txt" style="margin-top:12px">
+<p>The clashes stop at <b data-v="pitch_min"></b>, 44 cm more than today, and only if both directions grow. Widening X alone leaves the north-south neighbours clashing on 83 days a year.</p>
+<p>For a new field this is the clean answer, and it also cuts mutual shading. For the installed field it means moving every pedestal, 59 % more roof area and new fibre and cable runs.</p>
+</div>
+</div>
+</div>
+
+<h3 style="margin-top:30px">Raising every second panel</h3>
+<div class="alt">
+<div class="card view">
+<div class="row" style="margin:0 0 8px"><span class="chip" id="c3chip"><span class="dot"></span><span id="c3chipT"></span></span></div>
+<div class="fig rig"><canvas id="c3" role="img" aria-label="3D view of a 4 by 4 field with every second panel raised by the chosen height."></canvas></div>
+<div class="strip"><canvas id="c3s" role="img" aria-label="Clash minutes on the chosen day at this lift."></canvas></div>
+<label class="sl" for="c3t" style="margin-top:6px"><span>Time of day</span><input id="c3t" type="range" min="-270" max="270" step="0.5" value="-20"></label>
+<label class="sl" for="c3d"><span>Date <output id="c3dl"></output></span><input id="c3d" type="range" min="0" max="272" step="1"></label>
+<button type="button" id="c3play">Play the day</button>
+</div>
+<div>
+<div class="card">
+<label class="sl" for="c3v"><span>Lift of every second panel <output id="c3val"></output></span><input id="c3v" type="range" min="0" max="1.50" step="0.01" value="0.30"></label>
+<div class="figs small" style="grid-template-columns:1fr 1fr">
+<div><b id="c3yr"></b><span>clash a year, on <span id="c3days"></span></span></div>
+<div><b id="c3dayv"></b><span>clash on <span id="c3dl2"></span></span></div>
+</div>
+<p style="margin:10px 0 0"><span class="verdict" id="c3need"></span></p>
+<div class="fig h230" style="margin-top:10px"><canvas id="c3c" role="img" aria-label="Clash hours per year against the lift of every second panel."></canvas></div>
+</div>
+<div class="txt" style="margin-top:12px">
+<p>A lift of 20 to 30 cm makes the problem worse: <span data-v="lift_20"></span> of clash a year at 0.20 m and <span data-v="lift_30"></span> at 0.30 m, against <span data-v="tt_hours"></span> today. A raised panel reaches over its lower neighbour as soon as both tilt, so the clashes start at lower sun. The model opens on 20 October, a day without any clash today: set the lift to zero to compare. At 0.30 m the season grows from <span data-v="tt_days"></span> to <span data-v="lift_30_days"></span> days.</p>
+<p>The clashes disappear only at <b data-v="lift_min"></b> of lift. That is a different support structure, with more wind load and more shading of the low panels.</p>
+</div>
+</div>
+</div>
+
+<div class="tw" style="margin-top:26px"><table>
+<thead><tr><th scope="col">Option</th><th scope="col">Change to the installation</th><th scope="col">Clash-free</th><th scope="col">Price</th></tr></thead>
+<tbody>
+<tr><th scope="row">Wider spacing</th><td>Every pedestal moves, 59 % more area</td><td>From <span data-v="pitch_min"></span>, both directions</td><td>Relocation of the field. Gain: less shading.</td></tr>
+<tr><th scope="row">Raise every second panel</th><td>Half of the supports replaced</td><td>Only from <span data-v="lift_min"></span>. A lift of 20 to 30 cm multiplies the clash hours by 2.5 to 3.</td><td>New structure, more shading and wind load</td></tr>
+<tr class="pick"><th scope="row">Avoidance by software</th><td>None</td><td>Yes, verified with margins</td><td><span data-v="loss"></span> of yearly DNI. Azimuth drive of <span data-v="motor"></span>.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="controller">
+<h2>How the controller does it</h2>
+<p class="intro">Today the controller computes the sun's azimuth and elevation and sends every panel there. Three things are added: a fixed assignment of every panel to group A or B, a lookup that gives group B its pose, and supervision.</p>
+<div class="flow">
+<div class="bx arrow c1"><b>Clock</b><span>UTC time, as today</span></div>
+<div class="bx arrow c2"><b>Sun position</b><span>azimuth and elevation, as today</span></div>
+<div class="bx arrow ga"><b>Group A</b><span>pose = sun</span></div>
+<div class="bx arrow gb new"><span class="tag">New</span><b>Avoidance lookup</b><span>group B pose from the table, keyed by the sun position</span></div>
+<div class="bx oa"><b>Drives, group A</b><span>unchanged</span></div>
+<div class="bx ob"><b>Drives, group B</b><span>same interface, different setpoint</span></div>
+<div class="bx sup new"><span class="tag">New</span><b>Supervision</b><span>following error and drive faults of neighbouring panels, safe sequence after a stop</span></div>
+</div>
+
+<div class="cols" style="margin-top:18px">
+<div class="card">
+<h3>Route A: one table for every year <span class="verdict" style="margin-left:6px">recommended</span></h3>
+<p>The sun's path over the plant on a given day depends on one number, the declination of the sun on that day. The table has one row per declination and one entry per minute from solar noon. Each entry is a pose for group B, or TRACK.</p>
+<ul class="tight">
+<li>Once a day: take the declination at solar noon and select the nearest row.</li>
+<li>Every cycle: minutes from solar noon = 4 × hour angle in degrees. Read the two entries around that minute and interpolate linearly.</li>
+<li>TRACK stands for the sun's position at that minute. Outside the table, group B tracks.</li>
+<li>Declination and hour angle must belong to the sun position that group A follows. Two formulas give them from its azimuth and elevation. <span data-v="a2_note"></span></li>
+</ul>
+<p class="soft"><span data-v="map_size"></span> It is computed once. It changes only if the geometry, the clearance or the drive speed changes.</p>
+</div>
+<div class="card">
+<h3>Route B: one table per date</h3>
+<p>The same poses, stored against UTC time for each calendar day. This is the form LCP-Sim exports today. The controller needs only the clock: read the rows of the current and the next minute and interpolate.</p>
+<ul class="tight">
+<li>Simplest logic in the controller.</li>
+<li>The tables belong to their dates. <span data-v="year_note"></span></li>
+<li>A new set has to be generated, checked and loaded for every season, or for a four-year cycle.</li>
+</ul>
+<p class="soft">Both routes give the same motion within the margins. The choice is about who maintains what.</p>
+</div>
+</div>
+
+<h3 style="margin-top:22px">Both routes, five seasons</h3>
+<div class="tw"><table>
+<thead><tr><th scope="col">Season</th><th scope="col">Sun data</th><th scope="col">Route A: days with a move, group B off the sun, DNI given up</th><th scope="col">Days failing a check</th><th scope="col">Route B: days with a move, group B off the sun, DNI given up</th><th scope="col">Days failing a check</th></tr></thead>
+<tbody id="routeRows"></tbody>
+</table></div>
+
+<div class="two" style="margin-top:22px">
+<div>
+<h3>Route A in the control cycle</h3>
+<pre>every cycle, t = UTC time:
+    sun_az, sun_el = sun_position(t)                # as today
+    group A  &lt;-  (sun_az, sun_el)
+
+    # key of the lookup, from the same sun position (lat = site latitude)
+    declination = asin(sin(lat) * sin(sun_el) + cos(lat) * cos(sun_el) * cos(sun_az))
+    hour_angle  = atan2(-sin(sun_az) * cos(sun_el),
+                        (sin(sun_el) - sin(lat) * sin(declination)) / cos(lat))
+
+    once a day:
+        row = table row whose declination is nearest to
+              the declination at today's solar noon
+
+    m  = 4 * hour_angle             # minutes from solar noon
+    k  = floor(m);  f = m - k
+    p0 = row[k];  p1 = row[k + 1]   # (azimuth, elevation) or TRACK
+
+    if p0 is TRACK and p1 is TRACK:
+        group B  &lt;-  (sun_az, sun_el)
+    else:
+        if p0 is TRACK:  p0 = sun_position(t - 60 s * f)
+        if p1 is TRACK:  p1 = sun_position(t + 60 s * (1 - f))
+        group B  &lt;-  p0 + f * (p1 - p0)</pre>
+</div>
+<div class="card">
+<h3>The lookup at the moment shown above</h3>
+<dl class="read">
+<dt>Time</dt><dd id="tUtc"></dd>
+<dt>Declination at solar noon</dt><dd id="tDec"></dd>
+<dt>Table row</dt><dd id="tRow"></dd>
+<dt>Hour angle</dt><dd id="tHa"></dd>
+<dt>Entry before</dt><dd id="tK0"></dd>
+<dt>Entry after</dt><dd id="tK1"></dd>
+<dt>Group B setpoint</dt><dd id="tOut"></dd>
+</dl>
+<p class="cap">These values follow the date and time chosen in the model at the top of the page.</p>
+</div>
+</div>
+
+<div class="cols" style="margin-top:22px">
+<div><h3>Group assignment</h3><p>Inside each 4 × 4 field the groups alternate like a chessboard. Fields can be assigned independently of each other: panels whose pivots are more than 2.25 m apart cannot come within 5 cm in any pose, and the field gaps are 2.30 m and 2.40 m. For the same reason only the four direct neighbours matter, never the diagonal ones.</p></div>
+<div><h3>Supervision</h3><p>A panel that stops while its neighbours keep moving can be reached by a neighbour in as little as <span data-v="fault_min"></span> (21 December). A stopped panel is a hazard with any strategy, plain tracking included. The controller should stop the neighbours of a panel that reports a drive fault or a following error above 0.5° while the sun is high.</p></div>
+<div><h3>After a stop</h3><p>The table describes one continuous motion. After a power cut or an emergency stop inside the midday period the panels must not drive straight to their current setpoints. A recovery sequence is needed. It has to be designed and checked in the simulator like the move itself. The same holds for wind stow during the midday period.</p></div>
+</div>
+</section>
+
+<section id="rollout">
+<h2>From here to operation</h2>
+<div class="two">
+<ol class="steps">
+<li><div><b>Confirm the inputs</b>Drive speed and acceleration on both axes, travel limits, required clearance, as-built spacing. The list is on the right.</div></li>
+<li><div><b>Generate the table</b>Run the planner with the confirmed inputs. The tool and its checks are in the LCP-Sim repository. Computing time is under an hour.</div></li>
+<li><div><b>Implement the lookup in the controller</b>About 30 lines of logic plus the table. Add the group assignment and the supervision rules.</div></li>
+<li><div><b>Test the controller code against the simulator</b>Feed the real implementation with a simulated clock for a full season and compare its setpoints with the reference. Acceptance: no second below the clearance in any of the 27 error cases.</div></li>
+<li><div><b>Rehearse on one field with a simulated clock</b>The clash geometry depends only on panel poses, so the whole midday sequence of 21 December can be replayed at night or on a cloudy day. Measure the gaps at the closest moments.</div></li>
+<li><div><b>Live trial on one field, then all fields</b>Log setpoints, positions and following error through the first critical days. Then extend field by field.</div></li>
+<li><div><b>Operate</b>With route A nothing is updated from year to year. Regenerate the table only when an input changes.</div></li>
+</ol>
+<div class="card">
+<h3>Inputs still to confirm</h3>
+<ul class="tight">
+<li>Maximum speed of the azimuth and the elevation drive, and their acceleration. The move needs <span data-v="motor"></span> in azimuth and at least <span data-v="el_speed_min"></span> in elevation.</li>
+<li>Azimuth travel and cable wrap. Group B uses azimuths from <span data-v="az_range"></span>, inside the range that tracking already covers.</li>
+<li>Elevation travel. Group B goes down to <span data-v="el_min"></span>.</li>
+<li>Parts that reach outside the 1.46 × 1.46 × 0.15 m box of the model, if any.</li>
+<li>Required clearance. 5 cm is used here.</li>
+<li>Pointing accuracy and clock quality. The margins are ±0.5° and ±30 s between the groups.</li>
+<li>Controller platform: table memory, cycle time, how setpoints are interpolated.</li>
+<li>Wanted behaviour on drive faults, power loss and wind stow.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section id="notes">
+<h2>Basis</h2>
+<div class="cols">
+<div><h3>Model</h3><ul class="tight">
+<li>Geometry as in LCP-Sim: panel box 1.46 × 1.46 × 0.15 m, glass 0.38 m above the pivot, pivot spacing 1.70 m, grid turned 5.35° from north, elevation limit 15°.</li>
+<li>Clash means closer than 5 cm, measured by growing both boxes by 2.5 cm.</li>
+<li>Energy: the project's DNI table, 2,285 kWh/m² a year. Group B counts as lost whenever it points more than 0.8° away from the sun.</li>
+</ul></div>
+<div><h3>Limits</h3><ul class="tight">
+<li>The models on this page show setpoints. Acceleration ramps, structural deflection and wind are not modelled; the 20 % speed reserve and the margins are there for them.</li>
+<li>The table shown here is planned for <span data-v="motor"></span> on both axes. For other drive speeds it has to be planned again with the real pair of speeds.</li>
+<li>Results hold for the inputs above. A deeper moving assembly or a larger clearance lengthens the season and the moves.</li>
+</ul></div>
+<div><h3>History and files</h3><ul class="tight">
+<li>The principle, a checkerboard in which one half lowers and counter-rotates, was presented in 2025 with the stow strategies of LCP-Sim.</li>
+<li>New here: the path is found by an optimiser that respects the drive speed, carries margins for timing and pointing errors, is checked second by second, and comes as a table that needs no yearly update.</li>
+<li>Code, tables and reports: <code>studies/yield_strategy_2026_12</code>, <code>studies/spacing_2026_12</code> and <code>studies/z_offset_2026_12</code> in the LCP-Sim repository.</li>
+</ul></div>
+</div>
+</section>
+<footer>LCP clash avoidance, December 2026. Sun positions on this page: NOAA solar position equations. The page is self-contained and works offline.</footer>
+</div>
+<div id="tip" hidden></div>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

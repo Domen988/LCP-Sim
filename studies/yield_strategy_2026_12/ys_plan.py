@@ -28,6 +28,13 @@ AZ_PAD = 100.0            # deg of yielder azimuth range either side of the trac
 INF = 1.0e9
 
 
+def axis_speeds(v):
+    """Speed as (azimuth, elevation) in deg/min; a single number means the same on both axes."""
+    if np.ndim(v) == 0:
+        return float(v), float(v)
+    return float(v[0]), float(v[1])
+
+
 def shift_list(margin_s=TIME_MARGIN_S):
     n = int(round(margin_s / (60.0 / SUB)))
     s = sorted(set([0, n, -n] + list(range(-n + 2, n, 2))))
@@ -150,11 +157,13 @@ def _path_ok(A, t0, az_a, el_a, az_b, el_b, az_lo):
 
 
 @njit(parallel=True, cache=True)
-def _dp(A, A_track, azT_k, elT_k, az_lo, vmax, lam):
+def _dp(A, A_track, azT_k, elT_k, az_lo, vaz, vel, lam):
     K = (A.shape[0] - 1) // SUB
     Na, nE = A.shape[1], A.shape[2]
-    R = int(np.floor(vmax + 1e-9))
-    W = 2 * R + 1
+    Ra = int(np.floor(vaz + 1e-9))
+    Re = int(np.floor(vel + 1e-9))
+    W = 2 * Re + 1
+    TRK = (2 * Ra + 1) * W
     cost = np.full((Na, nE), INF)
     ctrack = 0.0 if A_track[0] else INF
     bp = np.full((K, Na, nE), -1, dtype=np.int16)       # source of each grid state
@@ -184,16 +193,16 @@ def _dp(A, A_track, azT_k, elT_k, az_lo, vmax, lam):
                 if ctrack < INF:
                     da = abs(azb - azT_k[k])
                     de = abs(elb - elT_k[k])
-                    if da <= vmax and de <= vmax:
+                    if da <= vaz and de <= vel:
                         c = ctrack + 1.0 + lam * (da + de)
                         if _path_ok(A, t0, azT_k[k], elT_k[k], azb, elb, az_lo):
                             best = c
-                            code = W * W
-                for di in range(-R, R + 1):
+                            code = TRK
+                for di in range(-Ra, Ra + 1):
                     ia = ib + di
                     if ia < 0 or ia >= Na:
                         continue
-                    for dj in range(-R, R + 1):
+                    for dj in range(-Re, Re + 1):
                         ja = jb + dj
                         if ja < 0 or ja >= nE:
                             continue
@@ -203,21 +212,21 @@ def _dp(A, A_track, azT_k, elT_k, az_lo, vmax, lam):
                         c = c0 + 1.0 + lam * (abs(di) + abs(dj))
                         if c < best and _path_ok(A, t0, az_lo + ia, M.ELY_LO + ja, azb, elb, az_lo):
                             best = c
-                            code = (di + R) * W + (dj + R)
+                            code = (di + Ra) * W + (dj + Re)
                 new[ib, jb] = best
                 bp[k, ib, jb] = code
         # grid -> TRACK
         if A_track[t0 + SUB]:
             for ia in range(Na):
                 da = abs(azT_k[k + 1] - (az_lo + ia))
-                if da > vmax:
+                if da > vaz:
                     continue
                 for ja in range(nE):
                     c0 = cost[ia, ja]
                     if c0 >= INF:
                         continue
                     de = abs(elT_k[k + 1] - (M.ELY_LO + ja))
-                    if de > vmax:
+                    if de > vel:
                         continue
                     c = c0 + 1.0 + lam * (da + de)
                     if c < newtrack and _path_ok(A, t0, az_lo + ia, M.ELY_LO + ja, azT_k[k + 1], elT_k[k + 1], az_lo):
@@ -240,11 +249,12 @@ def plan_window(smap: M.SafeMap, azT_sub, elT_sub, v_plan=V_PLAN, time_margin_s=
     A_track = track_allowed(smap.unsafe, smap.elT_lo, azT_sub, elT_sub, shifts)
     azT_k, elT_k = azT_sub[::SUB].copy(), elT_sub[::SUB].copy()
     K = len(azT_k) - 1
-    ctrack, bp, bpt = _dp(A, A_track, azT_k, elT_k, az_lo, float(v_plan), lam)
+    vaz, vel = axis_speeds(v_plan)
+    ctrack, bp, bpt = _dp(A, A_track, azT_k, elT_k, az_lo, vaz, vel, lam)
     if ctrack >= INF:
         return None
-    R = int(np.floor(v_plan + 1e-9))
-    W = 2 * R + 1
+    Ra, Re = int(np.floor(vaz + 1e-9)), int(np.floor(vel + 1e-9))
+    W = 2 * Re + 1
     track = np.zeros(K + 1, bool)
     az = np.empty(K + 1)
     el = np.empty(K + 1)
@@ -261,10 +271,10 @@ def plan_window(smap: M.SafeMap, azT_sub, elT_sub, v_plan=V_PLAN, time_margin_s=
             state = ("T", 0, 0) if kind == 0 else ("G", int(bpt[k - 1, 1]), int(bpt[k - 1, 2]))
         else:
             code = int(bp[k - 1, state[1], state[2]])
-            if code == W * W:
+            if code == (2 * Ra + 1) * W:
                 state = ("T", 0, 0)
             else:
-                di, dj = code // W - R, code % W - R
+                di, dj = code // W - Ra, code % W - Re
                 state = ("G", state[1] + di, state[2] + dj)
     return float(ctrack), track, az, el
 
@@ -276,9 +286,9 @@ def plan_day(smap: M.SafeMap, sun_az_1min, sun_el_1min, v_motor=V_MOTOR, v_plan=
     Returns dict with 1-min arrays: tracker az/el (rate-limited), yielder az/el, track flag.
     Azimuths are in (-180, 180], north = 0."""
     az_s, el_s = interp_dir(sun_az_1min, sun_el_1min, SUB)
-    step = v_motor / SUB
-    azT = follow(az_s, step)
-    elT = follow(el_s, step)
+    maz, mel = axis_speeds(v_motor)
+    azT = follow(az_s, maz / SUB)
+    elT = follow(el_s, mel / SUB)
     n1 = len(sun_az_1min)
     out = dict(azT=azT[::SUB].copy(), elT=elT[::SUB].copy(), track=np.ones(n1, bool),
                azY=azT[::SUB].copy(), elY=elT[::SUB].copy(), events=0, feasible=True, cost_min=0.0)

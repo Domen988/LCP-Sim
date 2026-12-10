@@ -1,0 +1,12 @@
+{
+ "max_deg": 1.6276317182928324e-08,
+ "mode_mismatch": 0,
+ "row_mismatch": 0,
+ "clash_mismatch": 0,
+ "clash_cases": 3000,
+ "lift_mismatch": 0,
+ "lift_cases": 3000,
+ "errors": 0,
+ "external_requests": 0,
+ "n": 4800
+}

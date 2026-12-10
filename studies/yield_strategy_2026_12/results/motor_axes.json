@@ -1,0 +1,45 @@
+{
+ "10|5": {
+  "feasible_days": 125,
+  "event_days": 125,
+  "verify_fail_days": 0,
+  "off_hours": 151.25388888888887,
+  "loss_pct": 1.980039484749342,
+  "off_min_day_max": 117.56666666666666,
+  "elY_min": 18.0
+ },
+ "6.25|10": {
+  "feasible_days": 105,
+  "event_days": 125
+ },
+ "7.5|10": {
+  "feasible_days": 114,
+  "event_days": 125
+ },
+ "8.75|10": {
+  "feasible_days": 123,
+  "event_days": 125
+ },
+ "10|3.75": {
+  "feasible_days": 125,
+  "event_days": 125,
+  "verify_fail_days": 0,
+  "off_hours": 156.1338888888889,
+  "loss_pct": 2.044080861581669,
+  "off_min_day_max": 120.41666666666667,
+  "elY_min": 20.0
+ },
+ "10|2.5": {
+  "feasible_days": 125,
+  "event_days": 125,
+  "verify_fail_days": 0,
+  "off_hours": 166.8422222222222,
+  "loss_pct": 2.1821131216511436,
+  "off_min_day_max": 127.2,
+  "elY_min": 24.0
+ },
+ "10|1.25": {
+  "feasible_days": 82,
+  "event_days": 125
+ }
+}

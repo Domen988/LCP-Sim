@@ -41,12 +41,12 @@ def simulate(sun_az_1min, sun_el_1min, plan, v_motor=P.V_MOTOR):
     """plan: dict with 1-min arrays azT, elT, trackT, azY, elY, trackY (local azimuth, deg).
     Returns 1 s arrays: sun, actual pose of group T and group Y."""
     sun_az, sun_el = P.interp_dir(sun_az_1min, sun_el_1min, 60)
-    step = v_motor / 60.0
+    maz, mel = P.axis_speeds(v_motor)
     out = dict(sun_az=sun_az, sun_el=sun_el)
     for g in ("T", "Y"):
         caz, cel = command_1s(sun_az, sun_el, plan["az" + g], plan["el" + g], plan["track" + g])
-        out["az" + g] = P.follow(caz, step)
-        out["el" + g] = P.follow(cel, step)
+        out["az" + g] = P.follow(caz, maz / 60.0)
+        out["el" + g] = P.follow(cel, mel / 60.0)
     return out
 
 

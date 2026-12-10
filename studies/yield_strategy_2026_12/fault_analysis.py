@@ -12,7 +12,8 @@ Cases
   HALF-Y     a yielding panel freezes, tracking neighbours continue
   HALF-T     a tracking panel freezes, yielding neighbours continue their plan
 
-    python studies/yield_strategy_2026_12/fault_analysis.py
+    python studies/yield_strategy_2026_12/fault_analysis.py            # drives 5 deg/min (first report)
+    python studies/yield_strategy_2026_12/fault_analysis.py 10         # drives 10 deg/min, checkerboard only
 """
 from __future__ import annotations
 
@@ -63,7 +64,9 @@ def stats(tt):
                 median_min=float(np.median(tt[hit]) / 60.0))
 
 
-def main():
+def main(v_motor=None):
+    vm = P.V_MOTOR if v_motor is None else float(v_motor)
+    vp = P.V_PLAN if v_motor is None else 0.8 * float(v_motor)
     geom = C.Geometry()
     g0 = C.Geometry(clearance=0.0)
     sm = M.SafeMap(geom)
@@ -73,11 +76,14 @@ def main():
     for day in DAYS:
         d = sun.loc[day]
         az, el = d["az"].values - RS.ROT, d["el"].values
-        a, b, pa, pb, p0 = RS.plans_for_day(sm, az, el, P.V_MOTOR, P.V_PLAN, P.TIME_MARGIN_S)
-        sims = {"tracking": E.simulate(az, el, p0), "ALL": E.simulate(az, el, pa)}
+        a, b, pa, pb, p0 = RS.plans_for_day(sm, az, el, vm, vp, P.TIME_MARGIN_S)
+        sims = {"tracking": E.simulate(az, el, p0, vm)}
+        cases = [("tracking", sims["tracking"], "T", "T")]
+        if v_motor is None:
+            sims["ALL"] = E.simulate(az, el, pa, vm)
+            cases.append(("ALL", sims["ALL"], "T", "T"))
         if b["feasible"]:
-            sims["HALF"] = E.simulate(az, el, pb)
-        cases = [("tracking", sims["tracking"], "T", "T"), ("ALL", sims["ALL"], "T", "T")]
+            sims["HALF"] = E.simulate(az, el, pb, vm)
         if "HALF" in sims:
             cases += [("HALF-Y", sims["HALF"], "Y", "T"), ("HALF-T", sims["HALF"], "T", "Y")]
         for name, sim, fix, mov in cases:
@@ -90,9 +96,9 @@ def main():
                              contact_median_min=con["median_min"]))
             print(rows[-1])
     df = pd.DataFrame(rows)
-    df.to_csv(RS.RESULTS / "fault_analysis.csv", index=False)
+    df.to_csv(RS.RESULTS / ("fault_analysis.csv" if v_motor is None else f"fault_analysis_{vm:g}.csv"), index=False)
     print(df.round(1).to_string(index=False))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

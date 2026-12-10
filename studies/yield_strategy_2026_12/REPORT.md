@@ -5,6 +5,10 @@ Check of the existing strategies, a verified algorithm, and what it costs
 Technical report, 10 December 2026
 Simulator: LCP-Sim, study folder `studies/yield_strategy_2026_12/`
 
+> Follow-up: the all-panel manoeuvre (ALL) was dropped after this report and the drives turned out to be
+> faster than 5 deg/min. [`CHECKERBOARD.md`](CHECKERBOARD.md) gives the smallest drive speed for the
+> checkerboard strategy alone and the controller implementation. The numbers below are for 5 deg/min.
+
 ## 1. Answer
 
 **The layout stays at 1.70 m, so the panels have to get out of each other's way around noon.** This study checked the two strategies that exist in the desktop app, built a new planner, and verified its output second by second.

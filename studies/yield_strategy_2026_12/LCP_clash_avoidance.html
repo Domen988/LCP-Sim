@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LCP clash avoidance by software</title>
+<meta name="claude:search" content="Engineering briefing with interactive 3D models of a field of sun-tracking light-concentrating panels. Shows how every second panel in a checkerboard steps aside at midday so neighbours never touch, with a time slider, a day chart and a map of safe poses. Compares wider spacing and raising panels, and describes the controller lookup table and the rollout steps.">
+<style>
+/* VOICE work: a briefing for the engineering team, sober and exact
+   IDEA a test-rig bench sheet: the rig, its chart and its readings side by side, then the plan
+   COLOUR white ground, ink, blue tracking group, orange yielding group, red for clashes, amber sun
+   TYPE system sans (the file must work offline), Georgia for titles
+   LAYOUT each bench is controls | rig | chart; text columns stay near 70 characters; phone stacks everything */
+:root{color-scheme:light;--bg:#ffffff;--panel:#f5f6fa;--ink:#14110f;--soft:#5c5a57;--rule:#dfe0e6;--acc:#1d2bd8;
+--a:#257de0;--a2:#1a5fb0;--b:#f47230;--b2:#c9561c;--back:#a3a8b6;--clash:#dc3c3d;--clash2:#a3171c;--unsafe:#f7cccc;
+--sun:#e8a700;--good:#008a17;--ground:#eceef3;--post:#6b6f7a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0e18;--panel:#151728;--ink:#ecebf2;--soft:#a5a6b5;--rule:#2a2c3d;--acc:#8d96ff;
+--a:#338ced;--a2:#2467b5;--b:#e76624;--b2:#b04c18;--back:#5b6072;--clash:#eb6263;--clash2:#b53b3c;--unsafe:#5b2529;
+--sun:#ffc23d;--good:#0aac23;--ground:#1a1d30;--post:#8a8fa3}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0e18;--panel:#151728;--ink:#ecebf2;--soft:#a5a6b5;--rule:#2a2c3d;--acc:#8d96ff;
+--a:#338ced;--a2:#2467b5;--b:#e76624;--b2:#b04c18;--back:#5b6072;--clash:#eb6263;--clash2:#b53b3c;--unsafe:#5b2529;
+--sun:#ffc23d;--good:#0aac23;--ground:#1a1d30;--post:#8a8fa3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15.5px/1.55 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:1280px;margin:0 auto;padding:22px max(3vw,16px) 56px}
+h1{font:600 clamp(30px,4vw,44px)/1.08 Georgia,"Iowan Old Style","Times New Roman",serif;margin:0 0 10px;letter-spacing:-.01em;text-wrap:balance}
+h2{font:600 clamp(22px,2.4vw,28px)/1.15 Georgia,"Iowan Old Style","Times New Roman",serif;margin:0 0 8px;text-wrap:balance}
+h3{font-size:15.5px;margin:0 0 6px;font-weight:650}
+h4{font-size:14px;margin:14px 0 4px;font-weight:650}
+p{margin:0 0 10px}
+.eyebrow{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:0 0 8px}
+.lede{font-size:17.5px;max-width:70ch;margin:0 0 18px}
+.txt{max-width:72ch}
+.soft{color:var(--soft)}
+section{margin-top:46px;scroll-margin-top:12px}
+section>.intro{max-width:72ch;margin-bottom:14px}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 18px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:9px 0;margin-top:20px;font-size:14.5px}
+a{color:var(--acc)}
+nav.toc a{text-decoration:none;font-weight:600}
+nav.toc a:hover{text-decoration:underline}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px 24px;margin:4px 0 0}
+.figs div{border-top:2px solid var(--ink);padding-top:6px}
+.figs b{display:block;font-weight:650;font-size:clamp(24px,2.8vw,32px);line-height:1.12;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs span{color:var(--soft);font-size:14px}
+.figs.small b{font-size:clamp(19px,2vw,23px)}
+/* benches */
+.bench{display:grid;gap:14px;grid-template-columns:280px minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"ctrl view pose" "ctrl chart chart"}
+.bench .ctrl{grid-area:ctrl}.bench .view{grid-area:view;display:flex;flex-direction:column}.bench .pose{grid-area:pose;display:flex;flex-direction:column}.bench .chart{grid-area:chart}
+.alt{display:grid;gap:14px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+.alt .view{display:flex;flex-direction:column}
+.fig{position:relative;min-height:330px;flex:1;background:var(--bg);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fig.rig>canvas{cursor:grab;touch-action:pan-y}
+.fig.h260{min-height:260px;flex:none;height:260px}.fig.h230{min-height:230px;flex:none;height:230px}.fig.h300{min-height:300px;flex:none;height:300px}
+.strip{position:relative;height:42px;margin-top:8px}.strip>canvas{position:absolute;inset:0;width:100%;height:100%}
+#c1d{cursor:ew-resize;touch-action:pan-y}
+.sl{display:block;margin:0 0 8px}
+.sl>span{display:flex;justify-content:space-between;gap:8px;font-size:14.5px}
+output,.val{font-variant-numeric:tabular-nums;font-weight:650}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--acc);background:transparent}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:7px 8px;width:100%}
+.seg{display:flex;gap:6px;margin:4px 0 10px}
+.seg label{flex:1;text-align:center;border:1px solid var(--rule);border-radius:6px;padding:8px 6px;background:var(--bg);cursor:pointer;font-size:14px;line-height:1.25}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:650}
+.seg label:has(input:focus-visible),button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:8px 12px;min-height:38px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:active{transform:translateY(1px)}
+button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);font-weight:650}
+button.go{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:650;width:100%}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.presets button{padding:7px 6px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-weight:650}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--good);flex:none}
+.bad .dot{background:var(--clash);border-radius:2px}
+.views{display:flex;gap:6px;margin-left:auto}
+.views button{padding:5px 10px;min-height:34px;font-size:14px}
+dl.read{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0;font-size:14.5px}
+dl.read dt{color:var(--soft)}dl.read dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.val.avoid{color:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px;color:var(--soft);margin-top:8px}
+.key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.key i.ln{height:3px;vertical-align:3px;border-radius:0}
+.cap{font-size:13.5px;color:var(--soft);margin:8px 0 0}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px 30px;align-items:start}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+ol.steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;gap:10px;max-width:80ch}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:0 10px;align-items:start}
+ol.steps li::before{content:counter(s);font:600 17px/30px Georgia,serif;width:30px;height:30px;border:1.5px solid var(--ink);border-radius:50%;text-align:center}
+ol.steps b{display:block}
+ul.tight{margin:0 0 10px;padding-left:1.15em}ul.tight li{margin:3px 0}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+thead th{font-weight:650;border-bottom:1.5px solid var(--ink);font-size:13.5px}
+tbody th{font-weight:600;white-space:nowrap}
+td{font-variant-numeric:tabular-nums}
+td.nw{white-space:nowrap}
+tr.pick th,tr.pick td{background:color-mix(in srgb,var(--acc) 9%,transparent);font-weight:650}
+tr.pick th:first-child{box-shadow:inset 3px 0 0 var(--acc);padding-left:9px}
+.meter{display:inline-block;width:70px;height:8px;background:var(--rule);border-radius:4px;vertical-align:1px;margin-right:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--a);border-radius:4px}
+.verdict{display:inline-block;border:1.5px solid var(--ink);border-radius:5px;padding:1px 8px;font-weight:650;font-size:13.5px;white-space:nowrap}
+pre{font:13px/1.5 ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:0}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 26px;margin:6px 0 4px}
+.flow .bx{border:1.5px solid var(--ink);border-radius:7px;padding:9px 11px;background:var(--bg);position:relative;font-size:14.5px}
+.flow .bx b{display:block}.flow .bx span{color:var(--soft);font-size:13.5px}
+.flow .bx.new{border-color:var(--b);box-shadow:inset 0 0 0 1px var(--b)}
+.flow .bx.arrow::after{content:"";position:absolute;right:-21px;top:50%;width:14px;height:2px;background:var(--ink)}
+.flow .bx.arrow::before{content:"";position:absolute;right:-22px;top:calc(50% - 4px);border:5px solid transparent;border-left-color:var(--ink);border-right:0;z-index:1}
+.flow .tag{font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--b2)}
+.ga{grid-column:3;grid-row:1}.gb{grid-column:3;grid-row:2}.oa{grid-column:4;grid-row:1}.ob{grid-column:4;grid-row:2}.c1{grid-column:1;grid-row:1/3;align-self:center}.c2{grid-column:2;grid-row:1/3;align-self:center}
+.sup{grid-column:1/5}
+#tip{position:fixed;z-index:5;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13.5px;line-height:1.4;padding:7px 10px;border-radius:6px;max-width:260px}
+footer{margin-top:46px;border-top:1px solid var(--rule);padding-top:14px;color:var(--soft);font-size:14px}
+footer ul{max-width:90ch}
+@media (max-width:1060px){.bench{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"ctrl ctrl" "view pose" "chart chart"}.two{grid-template-columns:1fr}}
+@media (max-width:760px){.bench{grid-template-columns:1fr;grid-template-areas:"view" "ctrl" "chart" "pose"}.alt{grid-template-columns:1fr}
+ .flow{grid-template-columns:1fr}.flow .bx{grid-column:1!important;grid-row:auto!important}.flow .bx.arrow::after,.flow .bx.arrow::before{display:none}.sup{grid-column:1}}
+@media (prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<p class="eyebrow">Koster plant · LCP tracker field · December 2026</p>
+<h1>Clash avoidance by software</h1>
+<p class="lede">From late October to late February the midday sun stands almost overhead at Koster, and neighbouring LCPs come closer than 5 cm to each other while they track it. The panels can stay where they are on the roof. Every second panel, in a checkerboard pattern, steps aside for part of the midday period and then returns to the sun. Only the tracker control software changes.</p>
+<div class="figs">
+<div><b data-v="tt_hours"></b><span>a year with neighbours closer than 5 cm today, on <span data-v="tt_days"></span> days, if every panel tracks</span></div>
+<div><b>0</b><span>panels moved, raised or modified</span></div>
+<div><b data-v="loss"></b><span>of the yearly direct sunlight given up by the avoidance move</span></div>
+<div><b data-v="motor"></b><span>azimuth drive speed needed; the elevation drive may be slower</span></div>
+</div>
+<nav class="toc" aria-label="Sections"><a href="#move">The move</a><a href="#numbers">Needs and cost</a><a href="#alternatives">Hardware alternatives</a><a href="#controller">Controller</a><a href="#rollout">Rollout</a><a href="#notes">Basis</a></nav>
+</header>
+
+<section id="move">
+<h2>The move, on any day of any year</h2>
+<p class="intro">A 4 × 4 field at the as-built pivot spacing of 1.70 m. Blue panels (group A) always track the sun. Orange panels (group B) follow the avoidance table. Pick a day, drag the time or press Play. Switch the avoidance off to see what the field does today.</p>
+<div class="bench">
+<div class="card ctrl">
+<h3>Day</h3>
+<label class="sl" for="season"><span>Season</span></label>
+<select id="season" aria-label="Season"></select>
+<label class="sl" for="day" style="margin-top:8px"><span>Date <output id="oDay"></output></span><input id="day" type="range" min="0" max="160" step="1"></label>
+<div class="presets"><button type="button" data-day="27">28 Oct</button><button type="button" data-day="50">20 Nov</button><button type="button" data-day="81">21 Dec</button><button type="button" data-day="116">25 Jan</button></div>
+<h3>Time</h3>
+<label class="sl" for="min"><span>Local time <output id="oMin"></output></span><input id="min" type="range" min="-150" max="150" step="0.1"></label>
+<button type="button" class="go" id="play" aria-pressed="false">Play</button>
+<h3 style="margin-top:14px">Group B</h3>
+<div class="seg" role="radiogroup" aria-label="Group B behaviour"><label><input type="radio" name="mode" value="1" checked>Avoidance on</label><label><input type="radio" name="mode" value="0">Off: all panels track</label></div>
+<div class="figs small" style="grid-template-columns:1fr">
+<div><b id="sTT"></b><span>clash this day if all panels track<br><span id="sTTw"></span></span></div>
+<div><b id="sAv"></b><span>group B off the sun with avoidance<br><span id="sAvw"></span></span></div>
+<div><b id="sGap"></b><span>smallest clearance between neighbours during the move</span></div>
+</div>
+<p class="cap">Solar noon <span id="sNoon"></span> SAST, declination <span id="sDec"></span>.</p>
+</div>
+<div class="card view">
+<div class="row" style="margin:0 0 8px"><span class="chip" id="b1chip"><span class="dot"></span><span id="b1chipT"></span></span>
+<span class="views"><button type="button" data-view="3d">3D</button><button type="button" data-view="top">Top</button></span></div>
+<div class="fig rig"><canvas id="c1" role="img" aria-label="3D view of a 4 by 4 panel field. Blue panels track the sun, orange panels follow the avoidance table, red panels clash."></canvas></div>
+<dl class="read">
+<dt>Time</dt><dd><span id="b1clock"></span>, <span id="b1rel"></span></dd>
+<dt>Sun</dt><dd id="rSun"></dd>
+<dt>Group A</dt><dd id="rA"></dd>
+<dt>Group B</dt><dd id="rB"></dd>
+<dt>Group B mode</dt><dd><span class="val" id="rMode"></span></dd>
+</dl>
+<div class="key"><span><i style="background:var(--a)"></i>Group A, tracking</span><span><i style="background:var(--b)"></i>Group B, yielding</span><span><i style="background:var(--clash)"></i>closer than 5 cm</span><span>Drag the view to turn it.</span></div>
+</div>
+<div class="card pose">
+<h3>Where may a group B panel stand right now?</h3>
+<div class="fig"><canvas id="c1p" role="img" aria-label="Map of all poses of a group B panel. Red poses are closer than 5 cm to a tracking neighbour."></canvas></div>
+<div class="key"><span><i style="background:var(--unsafe)"></i>closer than 5 cm to a neighbour</span><span><i style="background:var(--clash);opacity:.75"></i>boxes overlap</span><span><i style="background:var(--a);border-radius:50%;width:10px"></i>group A</span><span><i style="background:var(--b);border-radius:50%;width:10px"></i>group B</span></div>
+<p class="cap">Across: compass direction the panel faces. Up: its elevation. The red area belongs to this moment and moves with the sun. Press Play and watch the orange dot stay in the free area. Dashed lines: today's paths of the two groups.</p>
+</div>
+<div class="card chart">
+<h3>The day at a glance</h3>
+<div class="fig h300"><canvas id="c1d" role="img" aria-label="Elevation and azimuth of both panel groups through the midday period."></canvas></div>
+<div class="key"><span><i style="background:var(--clash)"></i>clash if all panels track</span><span><i style="background:var(--b)"></i>group B in avoidance</span><span><i class="ln" style="background:var(--a)"></i>group A (the sun)</span><span><i class="ln" style="background:var(--b)"></i>group B</span><span>Drag in the chart to move the time.</span></div>
+</div>
+</div>
+<div class="cols" style="margin-top:18px">
+<div><h3>Why lowering alone is not enough</h3><p>In the map, group A sits inside the red area whenever the sun is high and near the diagonal of the grid. A group B panel that kept tracking would be at the same point, so it would clash. <span data-v="dip_note"></span></p></div>
+<div><h3>Why group B turns against the sun</h3><p>The free area lies to the side: at a lower elevation and turned away from the direction the neighbours face. As the sun moves on, the red area moves with it, and group B crosses to the other side by turning the opposite way. The two groups pass each other like meshing gears.</p></div>
+<div><h3>What group A does</h3><p>Nothing new. Group A stays on the sun all day, so half of the field delivers full light through every clash period. The roles can alternate from day to day, so every reactor receives the same light over the season.</p></div>
+</div>
+</section>
+
+<section id="numbers">
+<h2>What it needs and what it costs</h2>
+<div class="two">
+<div>
+<h3>Minutes per day, season 2026/27</h3>
+<div class="fig h260"><canvas id="cSeason" role="img" aria-label="Minutes per day through the season: clash if all panels track, and group B off the sun with avoidance."></canvas></div>
+<div class="key"><span><i class="ln" style="background:var(--clash)"></i>clash if all panels track</span><span><i style="background:var(--b)"></i>group B off the sun with avoidance</span></div>
+<p class="cap">Group B is off the sun longer than the clash lasts because it has to leave before the critical period and return after it, at the speed of the drives.</p>
+</div>
+<div class="figs small" style="grid-template-columns:1fr 1fr">
+<div><b data-v="avoid_days"></b><span>a year with an avoidance move, <span data-v="avoid_span"></span></span></div>
+<div><b data-v="off_hours"></b><span>a year group B is off the sun (half of the panels)</span></div>
+<div><b data-v="loss"></b><span>of yearly direct sunlight (DNI) given up, whole field</span></div>
+<div><b data-v="off_day_max"></b><span>longest move of a single day</span></div>
+<div><b data-v="el_min"></b><span>lowest elevation group B uses (drive limit 15°)</span></div>
+<div><b data-v="az_off"></b><span>largest azimuth difference between the groups</span></div>
+</div>
+</div>
+<div class="two" style="margin-top:26px">
+<div>
+<h3>Drive speed</h3>
+<div class="tw"><table>
+<thead><tr><th scope="col">Drive speed, both axes</th><th scope="col">Speed used in the plan</th><th scope="col">Days with a valid move</th><th scope="col">Group B off the sun</th><th scope="col">DNI given up</th></tr></thead>
+<tbody id="motorRows"></tbody>
+</table></div>
+<p class="cap">Season 2025/26, project sun tables. The plan uses 80 % of the drive speed; the rest is reserve for acceleration and following error. Rows without all days solved show no totals.</p>
+<h3 style="margin-top:18px">If the two axes differ</h3>
+<div class="tw"><table>
+<thead><tr><th scope="col">Azimuth drive</th><th scope="col">Elevation drive</th><th scope="col">Days with a valid move</th><th scope="col">Group B off the sun</th><th scope="col">DNI given up</th></tr></thead>
+<tbody id="axisRows"></tbody>
+</table></div>
+<p class="cap">Same season and reserves. Rows with totals passed all 27 error cases.</p>
+</div>
+<div class="txt">
+<p><b>The azimuth drive has to reach <span data-v="motor"></span>.</b> With less, some days have no valid move, whatever the elevation drive can do. For comparison, tracking alone needs <span data-v="sun_rate"></span> in azimuth at the December solstice.</p>
+<p>The elevation drive is less critical: <span data-v="el_note"></span></p>
+<p>With slower drives the days from mid-November to early December and in January have no valid move. Those are the days with the longest clash periods, 60 to 70 minutes.</p>
+<p>Faster drives shorten the move: <span data-v="fast_note"></span>.</p>
+<p class="soft" data-v="nomargin_note"></p>
+</div>
+</div>
+<div class="card" style="margin-top:26px">
+<h3>How it was checked</h3>
+<div class="cols">
+<ul class="tight">
+<li>Both groups simulated second by second with speed-limited drives, on every day with the sun above 65°, in five seasons: <span data-v="days_checked"></span> days.</li>
+<li>Each day in 27 cases: nominal, group B 30 s early or late, pointing errors of ±0.5° on either group, and all combinations.</li>
+<li>Result: <b data-v="verify_result"></b></li>
+</ul>
+<ul class="tight">
+<li>Sun positions: the project tables for 2025/26 and the SPA algorithm for 2026/27 to 2029/30. This page uses a third source, the NOAA equations.</li>
+<li>Clash test identical to LCP-Sim: 100,000 random panel pairs, no differences.</li>
+<li>This page runs the same table and the same lookup. <span data-v="page_check"></span></li>
+</ul>
+</div>
+</div>
+</section>
+
+<section id="alternatives">
+<h2>Two hardware alternatives</h2>
+<p class="intro">Both were analysed with the same clash model, and both change the installation. Each model shows one day, which you can change; the red strip under it marks the clash minutes of that day. The curves show the whole year.</p>
+
+<h3>Wider spacing</h3>
+<div class="alt">
+<div class="card view">
+<div class="row" style="margin:0 0 8px"><span class="chip" id="c2chip"><span class="dot"></span><span id="c2chipT"></span></span></div>
+<div class="fig rig"><canvas id="c2" role="img" aria-label="3D view of a 4 by 4 field at the chosen pivot spacing. The dashed square is the footprint of the field today."></canvas></div>
+<div class="strip"><canvas id="c2s" role="img" aria-label="Clash minutes on the chosen day at this spacing."></canvas></div>
+<label class="sl" for="c2t" style="margin-top:6px"><span>Time of day</span><input id="c2t" type="range" min="-270" max="270" step="0.5" value="-20"></label>
+<label class="sl" for="c2d"><span>Date <output id="c2dl"></output></span><input id="c2d" type="range" min="0" max="272" step="1"></label>
+<button type="button" id="c2play">Play the day</button>
+</div>
+<div>
+<div class="card">
+<label class="sl" for="c2v"><span>Pivot spacing, both directions <output id="c2val"></output></span><input id="c2v" type="range" min="1.70" max="2.30" step="0.01" value="1.70"></label>
+<div class="figs small" style="grid-template-columns:1fr 1fr">
+<div><b id="c2yr"></b><span>clash a year, on <span id="c2days"></span></span></div>
+<div><b id="c2dayv"></b><span>clash on <span id="c2dl2"></span></span></div>
+<div><b id="c2area"></b><span>roof area per panel</span></div>
+<div><b id="c2move"></b><span>outer panels of a 4 × 4 field move outwards</span></div>
+</div>
+<p style="margin:10px 0 0"><span class="verdict" id="c2need"></span></p>
+<div class="fig h230" style="margin-top:10px"><canvas id="c2c" role="img" aria-label="Clash hours per year against pivot spacing."></canvas></div>
+</div>
+<div class="txt" style="margin-top:12px">
+<p>The clashes stop at <b data-v="pitch_min"></b>, 44 cm more than today, and only if both directions grow. Widening X alone leaves the north-south neighbours clashing on 83 days a year.</p>
+<p>For a new field this is the clean answer, and it also cuts mutual shading. For the installed field it means moving every pedestal, 59 % more roof area and new fibre and cable runs.</p>
+</div>
+</div>
+</div>
+
+<h3 style="margin-top:30px">Raising every second panel</h3>
+<div class="alt">
+<div class="card view">
+<div class="row" style="margin:0 0 8px"><span class="chip" id="c3chip"><span class="dot"></span><span id="c3chipT"></span></span></div>
+<div class="fig rig"><canvas id="c3" role="img" aria-label="3D view of a 4 by 4 field with every second panel raised by the chosen height."></canvas></div>
+<div class="strip"><canvas id="c3s" role="img" aria-label="Clash minutes on the chosen day at this lift."></canvas></div>
+<label class="sl" for="c3t" style="margin-top:6px"><span>Time of day</span><input id="c3t" type="range" min="-270" max="270" step="0.5" value="-20"></label>
+<label class="sl" for="c3d"><span>Date <output id="c3dl"></output></span><input id="c3d" type="range" min="0" max="272" step="1"></label>
+<button type="button" id="c3play">Play the day</button>
+</div>
+<div>
+<div class="card">
+<label class="sl" for="c3v"><span>Lift of every second panel <output id="c3val"></output></span><input id="c3v" type="range" min="0" max="1.50" step="0.01" value="0.30"></label>
+<div class="figs small" style="grid-template-columns:1fr 1fr">
+<div><b id="c3yr"></b><span>clash a year, on <span id="c3days"></span></span></div>
+<div><b id="c3dayv"></b><span>clash on <span id="c3dl2"></span></span></div>
+</div>
+<p style="margin:10px 0 0"><span class="verdict" id="c3need"></span></p>
+<div class="fig h230" style="margin-top:10px"><canvas id="c3c" role="img" aria-label="Clash hours per year against the lift of every second panel."></canvas></div>
+</div>
+<div class="txt" style="margin-top:12px">
+<p>A lift of 20 to 30 cm makes the problem worse: <span data-v="lift_20"></span> of clash a year at 0.20 m and <span data-v="lift_30"></span> at 0.30 m, against <span data-v="tt_hours"></span> today. A raised panel reaches over its lower neighbour as soon as both tilt, so the clashes start at lower sun. The model opens on 20 October, a day without any clash today: set the lift to zero to compare. At 0.30 m the season grows from <span data-v="tt_days"></span> to <span data-v="lift_30_days"></span> days.</p>
+<p>The clashes disappear only at <b data-v="lift_min"></b> of lift. That is a different support structure, with more wind load and more shading of the low panels.</p>
+</div>
+</div>
+</div>
+
+<div class="tw" style="margin-top:26px"><table>
+<thead><tr><th scope="col">Option</th><th scope="col">Change to the installation</th><th scope="col">Clash-free</th><th scope="col">Price</th></tr></thead>
+<tbody>
+<tr><th scope="row">Wider spacing</th><td>Every pedestal moves, 59 % more area</td><td>From <span data-v="pitch_min"></span>, both directions</td><td>Relocation of the field. Gain: less shading.</td></tr>
+<tr><th scope="row">Raise every second panel</th><td>Half of the supports replaced</td><td>Only from <span data-v="lift_min"></span>. A lift of 20 to 30 cm multiplies the clash hours by 2.5 to 3.</td><td>New structure, more shading and wind load</td></tr>
+<tr class="pick"><th scope="row">Avoidance by software</th><td>None</td><td>Yes, verified with margins</td><td><span data-v="loss"></span> of yearly DNI. Azimuth drive of <span data-v="motor"></span>.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="controller">
+<h2>How the controller does it</h2>
+<p class="intro">Today the controller computes the sun's azimuth and elevation and sends every panel there. Three things are added: a fixed assignment of every panel to group A or B, a lookup that gives group B its pose, and supervision.</p>
+<div class="flow">
+<div class="bx arrow c1"><b>Clock</b><span>UTC time, as today</span></div>
+<div class="bx arrow c2"><b>Sun position</b><span>azimuth and elevation, as today</span></div>
+<div class="bx arrow ga"><b>Group A</b><span>pose = sun</span></div>
+<div class="bx arrow gb new"><span class="tag">New</span><b>Avoidance lookup</b><span>group B pose from the table, keyed by the sun position</span></div>
+<div class="bx oa"><b>Drives, group A</b><span>unchanged</span></div>
+<div class="bx ob"><b>Drives, group B</b><span>same interface, different setpoint</span></div>
+<div class="bx sup new"><span class="tag">New</span><b>Supervision</b><span>following error and drive faults of neighbouring panels, safe sequence after a stop</span></div>
+</div>
+
+<div class="cols" style="margin-top:18px">
+<div class="card">
+<h3>Route A: one table for every year <span class="verdict" style="margin-left:6px">recommended</span></h3>
+<p>The sun's path over the plant on a given day depends on one number, the declination of the sun on that day. The table has one row per declination and one entry per minute from solar noon. Each entry is a pose for group B, or TRACK.</p>
+<ul class="tight">
+<li>Once a day: take the declination at solar noon and select the nearest row.</li>
+<li>Every cycle: minutes from solar noon = 4 × hour angle in degrees. Read the two entries around that minute and interpolate linearly.</li>
+<li>TRACK stands for the sun's position at that minute. Outside the table, group B tracks.</li>
+<li>Declination and hour angle must belong to the sun position that group A follows. Two formulas give them from its azimuth and elevation. <span data-v="a2_note"></span></li>
+</ul>
+<p class="soft"><span data-v="map_size"></span> It is computed once. It changes only if the geometry, the clearance or the drive speed changes.</p>
+</div>
+<div class="card">
+<h3>Route B: one table per date</h3>
+<p>The same poses, stored against UTC time for each calendar day. This is the form LCP-Sim exports today. The controller needs only the clock: read the rows of the current and the next minute and interpolate.</p>
+<ul class="tight">
+<li>Simplest logic in the controller.</li>
+<li>The tables belong to their dates. <span data-v="year_note"></span></li>
+<li>A new set has to be generated, checked and loaded for every season, or for a four-year cycle.</li>
+</ul>
+<p class="soft">Both routes give the same motion within the margins. The choice is about who maintains what.</p>
+</div>
+</div>
+
+<h3 style="margin-top:22px">Both routes, five seasons</h3>
+<div class="tw"><table>
+<thead><tr><th scope="col">Season</th><th scope="col">Sun data</th><th scope="col">Route A: days with a move, group B off the sun, DNI given up</th><th scope="col">Days failing a check</th><th scope="col">Route B: days with a move, group B off the sun, DNI given up</th><th scope="col">Days failing a check</th></tr></thead>
+<tbody id="routeRows"></tbody>
+</table></div>
+
+<div class="two" style="margin-top:22px">
+<div>
+<h3>Route A in the control cycle</h3>
+<pre>every cycle, t = UTC time:
+    sun_az, sun_el = sun_position(t)                # as today
+    group A  &lt;-  (sun_az, sun_el)
+
+    # key of the lookup, from the same sun position (lat = site latitude)
+    declination = asin(sin(lat) * sin(sun_el) + cos(lat) * cos(sun_el) * cos(sun_az))
+    hour_angle  = atan2(-sin(sun_az) * cos(sun_el),
+                        (sin(sun_el) - sin(lat) * sin(declination)) / cos(lat))
+
+    once a day:
+        row = table row whose declination is nearest to
+              the declination at today's solar noon
+
+    m  = 4 * hour_angle             # minutes from solar noon
+    k  = floor(m);  f = m - k
+    p0 = row[k];  p1 = row[k + 1]   # (azimuth, elevation) or TRACK
+
+    if p0 is TRACK and p1 is TRACK:
+        group B  &lt;-  (sun_az, sun_el)
+    else:
+        if p0 is TRACK:  p0 = sun_position(t - 60 s * f)
+        if p1 is TRACK:  p1 = sun_position(t + 60 s * (1 - f))
+        group B  &lt;-  p0 + f * (p1 - p0)</pre>
+</div>
+<div class="card">
+<h3>The lookup at the moment shown above</h3>
+<dl class="read">
+<dt>Time</dt><dd id="tUtc"></dd>
+<dt>Declination at solar noon</dt><dd id="tDec"></dd>
+<dt>Table row</dt><dd id="tRow"></dd>
+<dt>Hour angle</dt><dd id="tHa"></dd>
+<dt>Entry before</dt><dd id="tK0"></dd>
+<dt>Entry after</dt><dd id="tK1"></dd>
+<dt>Group B setpoint</dt><dd id="tOut"></dd>
+</dl>
+<p class="cap">These values follow the date and time chosen in the model at the top of the page.</p>
+</div>
+</div>
+
+<div class="cols" style="margin-top:22px">
+<div><h3>Group assignment</h3><p>Inside each 4 × 4 field the groups alternate like a chessboard. Fields can be assigned independently of each other: panels whose pivots are more than 2.25 m apart cannot come within 5 cm in any pose, and the field gaps are 2.30 m and 2.40 m. For the same reason only the four direct neighbours matter, never the diagonal ones.</p></div>
+<div><h3>Supervision</h3><p>A panel that stops while its neighbours keep moving can be reached by a neighbour in as little as <span data-v="fault_min"></span> (21 December). A stopped panel is a hazard with any strategy, plain tracking included. The controller should stop the neighbours of a panel that reports a drive fault or a following error above 0.5° while the sun is high.</p></div>
+<div><h3>After a stop</h3><p>The table describes one continuous motion. After a power cut or an emergency stop inside the midday period the panels must not drive straight to their current setpoints. A recovery sequence is needed. It has to be designed and checked in the simulator like the move itself. The same holds for wind stow during the midday period.</p></div>
+</div>
+</section>
+
+<section id="rollout">
+<h2>From here to operation</h2>
+<div class="two">
+<ol class="steps">
+<li><div><b>Confirm the inputs</b>Drive speed and acceleration on both axes, travel limits, required clearance, as-built spacing. The list is on the right.</div></li>
+<li><div><b>Generate the table</b>Run the planner with the confirmed inputs. The tool and its checks are in the LCP-Sim repository. Computing time is under an hour.</div></li>
+<li><div><b>Implement the lookup in the controller</b>About 30 lines of logic plus the table. Add the group assignment and the supervision rules.</div></li>
+<li><div><b>Test the controller code against the simulator</b>Feed the real implementation with a simulated clock for a full season and compare its setpoints with the reference. Acceptance: no second below the clearance in any of the 27 error cases.</div></li>
+<li><div><b>Rehearse on one field with a simulated clock</b>The clash geometry depends only on panel poses, so the whole midday sequence of 21 December can be replayed at night or on a cloudy day. Measure the gaps at the closest moments.</div></li>
+<li><div><b>Live trial on one field, then all fields</b>Log setpoints, positions and following error through the first critical days. Then extend field by field.</div></li>
+<li><div><b>Operate</b>With route A nothing is updated from year to year. Regenerate the table only when an input changes.</div></li>
+</ol>
+<div class="card">
+<h3>Inputs still to confirm</h3>
+<ul class="tight">
+<li>Maximum speed of the azimuth and the elevation drive, and their acceleration. The move needs <span data-v="motor"></span> in azimuth and at least <span data-v="el_speed_min"></span> in elevation.</li>
+<li>Azimuth travel and cable wrap. Group B uses azimuths from <span data-v="az_range"></span>, inside the range that tracking already covers.</li>
+<li>Elevation travel. Group B goes down to <span data-v="el_min"></span>.</li>
+<li>Parts that reach outside the 1.46 × 1.46 × 0.15 m box of the model, if any.</li>
+<li>Required clearance. 5 cm is used here.</li>
+<li>Pointing accuracy and clock quality. The margins are ±0.5° and ±30 s between the groups.</li>
+<li>Controller platform: table memory, cycle time, how setpoints are interpolated.</li>
+<li>Wanted behaviour on drive faults, power loss and wind stow.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section id="notes">
+<h2>Basis</h2>
+<div class="cols">
+<div><h3>Model</h3><ul class="tight">
+<li>Geometry as in LCP-Sim: panel box 1.46 × 1.46 × 0.15 m, glass 0.38 m above the pivot, pivot spacing 1.70 m, grid turned 5.35° from north, elevation limit 15°.</li>
+<li>Clash means closer than 5 cm, measured by growing both boxes by 2.5 cm.</li>
+<li>Energy: the project's DNI table, 2,285 kWh/m² a year. Group B counts as lost whenever it points more than 0.8° away from the sun.</li>
+</ul></div>
+<div><h3>Limits</h3><ul class="tight">
+<li>The models on this page show setpoints. Acceleration ramps, structural deflection and wind are not modelled; the 20 % speed reserve and the margins are there for them.</li>
+<li>The table shown here is planned for <span data-v="motor"></span> on both axes. For other drive speeds it has to be planned again with the real pair of speeds.</li>
+<li>Results hold for the inputs above. A deeper moving assembly or a larger clearance lengthens the season and the moves.</li>
+</ul></div>
+<div><h3>History and files</h3><ul class="tight">
+<li>The principle, a checkerboard in which one half lowers and counter-rotates, was presented in 2025 with the stow strategies of LCP-Sim.</li>
+<li>New here: the path is found by an optimiser that respects the drive speed, carries margins for timing and pointing errors, is checked second by second, and comes as a table that needs no yearly update.</li>
+<li>Code, tables and reports: <code>studies/yield_strategy_2026_12</code>, <code>studies/spacing_2026_12</code> and <code>studies/z_offset_2026_12</code> in the LCP-Sim repository.</li>
+</ul></div>
+</div>
+</section>
+<footer>LCP clash avoidance, December 2026. Sun positions on this page: NOAA solar position equations. The page is self-contained and works offline.</footer>
+</div>
+<div id="tip" hidden></div>
+<script>
+"use strict";
+{
+const DATA={"map":{"alphabet":"#$%&'()*+,-./0123456789:;=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~","azmin":-80,"dec":[-23.4633,-23.44655,-23.42968,-23.41269,-23.39559,-23.37837,-23.36102,-23.34356,-23.32597,-23.30826,-23.29042,-23.27247,-23.25438,-23.23617,-23.21784,-23.19937,-23.18078,-23.16205,-23.1432,-23.12421,-23.1051,-23.08585,-23.06646,-23.04694,-23.02728,-23.00749,-22.98755,-22.96748,-22.94727,-22.92691,-22.90642,-22.88578,-22.865,-22.84407,-22.823,-22.80178,-22.78041,-22.75889,-22.73722,-22.7154,-22.69343,-22.67131,-22.64903,-22.62659,-22.604,-22.58125,-22.55834,-22.53528,-22.51205,-22.48866,-22.4651,-22.44138,-22.4175,-22.39345,-22.36923,-22.34484,-22.32028,-22.29555,-22.27065,-22.24557,-22.22032,-22.1949,-22.16929,-22.14351,-22.11755,-22.0914,-22.06507,-22.03856,-22.01187,-21.98499,-21.95792,-21.93066,-21.90321,-21.87557,-21.84773,-21.81971,-21.79148,-21.76306,-21.73444,-21.70562,-21.67661,-21.64738,-21.61796,-21.58833,-21.55849,-21.52844,-21.49818,-21.46772,-21.43704,-21.40614,-21.37503,-21.3437,-21.31216,-21.28039,-21.2484,-21.21619,-21.18376,-21.1511,-21.11821,-21.08509,-21.05174,-21.01815,-20.98433,-20.95028,-20.91599,-20.88146,-20.84668,-20.81167,-20.77641,-20.7409,-20.70515,-20.66915,-20.63289,-20.59639,-20.55963,-20.52261,-20.48533,-20.44779,-20.40999,-20.37193,-20.3336,-20.29501,-20.25614,-20.217,-20.17759,-20.13791,-20.09795,-20.05771,-20.01718,-19.97638,-19.93529,-19.89391,-19.85225,-19.81029,-19.76805,-19.7255,-19.68266,-19.63952,-19.59608,-19.55234,-19.50829,-19.46393,-19.41927,-19.37429,-19.329,-19.28339,-19.23746,-19.19121,-19.14464,-19.09775,-19.05053,-19.00298,-18.95509,-18.90687,-18.85832,-18.80943,-18.76019,-18.71061,-18.66069,-18.61042,-18.55979,-18.50882,-18.45748,-18.40579,-18.35374,-18.30133,-18.24855,-18.1954,-18.14188,-18.08798,-18.03371,-17.97906,-17.92403,-17.86862,-17.81282,-17.75663,-17.70004,-17.64307,-17.58569,-17.52791,-17.46974,-17.41115,-17.35216,-17.29275,-17.23293,-17.17269,-17.11203,-17.05095,-16.98944,-16.92751,-16.86514,-16.80233,-16.73909,-16.6754,-16.61127,-16.54669,-16.48167,-16.41619,-16.35025,-16.28385,-16.21698,-16.14966,-16.08186,-16.01358,-15.94484,-15.87561,-15.80589,-15.7357,-15.66501,-15.59383,-15.52215,-15.44997,-15.37729,-15.3041,-15.23039,-15.15618,-15.08145,-15.00619,-14.93041,-14.8541,-14.77726,-14.69988,-14.62196,-14.5435,-14.46449,-14.38493,-14.30481,-14.22414,-14.1429,-14.06109,-13.97872,-13.89576,-13.81223,-13.72812,-13.64342,-13.55813,-13.47224,-13.38575,-13.29866,-13.21096,-13.12265,-13.03373,-12.94418,-12.85401,-12.7632,-12.67177,-12.57969,-12.48698,-12.39361,-12.2996,-12.20493,-12.10959,-12.0136,-11.91693,-11.81959,-11.72156,-11.62286,-11.52346,-11.42337,-11.32259,-11.22109,-11.11889,-11.01598,-10.91235,-10.808,-10.70291,-10.5971,-10.49054,-10.38324,-10.2752,-10.1664,-10.05683,-9.94651,-9.83541,-9.72354,-9.61089,-9.49745,-9.38322,-9.26819,-9.15236,-9.03573,-8.91827,-8.8],"rows":[[-37,"$_`$VX$PQ$HK$BK$BJ$BJ$BF$BB$B@$B@$B@$B@$B@$B@$B?$B>$C>$D>$E>$F>$G>$H>$I>$J>$K>$L>$M>$N>$O>$P>$Q=$Q:$P9$H9$F9$D9$B9$@9$>9$=8$=6$>5$@5$B5$C4$H4$M4$O4$Q4$S4$T3$V3$V1$V/$W.$W,$W,$W,$W,$W,$V+$Q+$N*$F*$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-37,"$^`$VW$RR$JL$BJ$BH$BH$BD$B@$B>$B>$B>$B>$B>$B>$B>$C>$D>$E>$F>$G>$H>$I>$J>$K>$L>$M>$N>$O>$P>$Q>$Q;$Q9$P8$H8$F8$D8$B8$@8$>8$=7$=5$>4$@4$B4$D4$I4$N4$P4$R4$R2$T2$U1$V0$V.$V,$W+$W)$W'$W'$W'$V'$Q'$M'$F'$>($5*$-,$%.#y0#q2#i4#a6#X8#P:#H=#@E#7M#/U#'^"],[-37,"$^`$UW$QP$IJ$CJ$BI$BH$BD$B@$B>$B>$B>$B>$B>$B>$B=$B;$B:$B9$C9$D9$E9$F9$G9$H9$I9$J9$K9$L9$M9$Q5$Q3$Q1$P0$H0$F0$D0$B0$@0$>0$=/$=/$=-$?-$A-$C-$G,$L,$N,$P,$R,$S+$T*$U)$U)$V($V($W'$W'$W'$W'$W'$R'$M%$F%$>%$5'$-)$%+#y-#q/#i1#a3#X5#P7#H=#@E#7M#/U#'^"],[-37,"$_a$WX$QQ$KI$DF$BF$BD$BB$BB$BB$BB$BB$BB$BB$BB$BA$B@$B?$C?$D?$E?$F?$G?$H?$I?$J?$K?$L?$M?$N?$P8$Q7$Q7$O7$G7$E7$C7$A7$?7$=7$=7$=7$>6$@6$B6$D6$I6$K6$P6$R6$S5$T4$V4$V4$W3$W3$X2$X2$X2$X2$X2$X2$W1$V1$N1$F1$>1$53$-5$%7#y9#q;#i>#a@#XB#PD#HF#@H#7M#/U#'^"],[-37,"$^`$VW$NO$FI$DI$BI$BI$BE$BC$BC$BC$BC$BC$BC$BC$BB$BA$B@$C@$D@$E@$F@$G@$H@$I@$J@$K@$L@$M@$N@$P9$P7$P7$O6$G6$E6$C6$A6$?6$=6$=4$=4$=4$?4$A4$C4$H4$J4$O4$Q4$S4$T3$U2$V1$V1$W0$W0$X/$X/$X/$X/$X/$W/$S/$N.$F.$>/$51$-3$%5#y7#q9#i;#a>#X@#PB#HD#@F#7N#/V#'_"],[-37,"$^`$VW$NO$GH$BG$BF$BF$BB$B>$B;$B;$B;$B;$B;$B;$B:$B9$C9$D9$E9$F9$G9$H9$I9$J9$K9$L9$M9$N9$O9$P9$P7$P7$K7$F7$D7$B7$@7$>7$=6$=4$=2$>1$@1$B1$D1$F1$J0$N/$P/$R/$S.$U.$U.$V-$V-$W,$W,$W,$W,$W,$W,$V+$S*$M*$F*$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-37,"$_`$WW$TO$LG$DE$BE$BD$B@$B>$B>$B>$B>$B>$B>$B>$B=$B;$B:$C:$D:$E:$F:$G:$H:$I:$J:$K:$L:$M:$N:$P8$P6$P6$K6$F6$D6$B6$@6$>6$=5$=3$=1$=/$?/$A/$C/$H/$J/$L/$O-$Q-$S-$U-$U-$V,$V,$W+$W+$W+$W+$W+$W+$V*$R*$N*$F*$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-37,"$^`$VW$TO$LG$DE$BE$BC$B?$B=$B=$B=$B=$B=$B=$B=$B;$B:$B9$B8$C8$D8$E8$F8$G8$H8$I8$J8$K8$L8$O7$P7$P7$P7$H7$F7$D7$B7$@7$>7$=6$=4$=2$=0$?0$A0$C0$E0$J0$L0$Q0$Q.$S.$T-$U,$V+$V)$V'$W'$W'$W'$W'$W'$U'$T'$M'$F'$>)$5+$--$%/#y1#q3#i5#a7#X9#P;#H>#@F#7N#/V#'_"],[-37,"$]_$UV$SN$KF$CD$BC$BC$BA$BA$BA$BA$BA$BA$BA$BA$B@$B?$B>$B=$C=$D=$E=$F=$G=$H=$I=$J=$K=$L=$O7$P7$P7$P7$H7$F7$D7$B7$@7$>7$=6$=4$=2$=2$?2$A2$C2$E2$J2$O2$Q2$S2$S2$U2$V1$V1$W0$W0$W0$X0$X0$X0$X0$X0$W0$S0$M/$E/$=1$43$,5$$7#x9#p;#h>#`@#WB#OD#GF#?H#6M#.U#&^"],[-38,"$^`$VW$TP$NH$HH$BH$BF$BB$B@$B@$B@$B@$B@$B@$B@$B?$B>$B=$B;$B:$B9$B8$C8$D8$E8$F8$G8$H8$I8$L7$O7$P6$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$=4$>3$@3$B3$G3$I3$N3$P3$R3$S2$U2$V1$V1$W0$W0$W0$X0$X0$X0$X0$X/$W/$T/$N/$F/$>1$53$-5$%7#y9#q;#i>#a@#XB#PD#HF#@H#7M#/U#'^"],[-38,"$^_$VV$SP$MH$EF$CF$BE$BA$B?$B?$B?$B?$B?$B?$B?$B>$B=$B;$B:$B9$C9$D9$E9$F9$G9$H9$I9$J9$K9$L9$O8$P7$P7$P7$K7$I7$G7$E7$C7$A7$?7$=7$=5$=3$?3$A3$C3$E3$I2$N2$P2$R2$S1$T0$U/$V.$V,$V,$W+$W+$W+$W+$W+$W+$W+$R+$N+$F,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7M#/U#'^"],[-38,"$]_$UV$MN$FK$DK$BK$BJ$BF$BB$B@$B@$B@$B@$B@$B@$B?$B>$B=$B;$C;$D;$E;$F;$G;$H;$I;$J;$K;$L;$M;$P6$P6$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$>3$@3$B3$D3$F3$K3$M3$O3$Q3$S3$U3$U1$V0$V.$V,$W+$W)$W'$W'$W'$W&$V&$R&$N&$F'$>)$5+$--$%/#y1#q3#i5#a7#X9#P;#H>#@F#7N#/V#'_"],[-38,"$^_$VV$QN$IH$CH$BG$BF$BD$BD$BD$BD$BD$BD$BD$BD$BC$BB$BA$B@$C@$D@$E@$F@$G@$H@$I@$J@$K@$L@$M@$P:$P8$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$>3$@3$B3$D3$F3$K3$M3$O3$Q3$S3$U3$U1$V0$V0$W/$W/$W/$X/$X/$X/$X/$X/$T/$S/$M/$F/$>1$53$-5$%7#y9#q;#i>#a@#XB#PD#HF#@H#7M#/U#'^"],[-38,"$]_$UV$RN$JH$BF$BD$BB$B@$B@$B@$B@$B@$B@$B@$B@$B?$B>$B=$B;$B:$B9$C9$D9$E9$F9$G9$H9$I9$J9$M8$P8$P6$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$>3$@3$B3$D3$F3$H3$M3$O3$Q3$S3$U3$U1$V0$V0$W/$W/$W/$X/$X/$X/$X/$X/$U/$U/$N/$F/$>1$53$-5$%7#y9#q;#i>#a@#XB#PD#HF#@H#7M#/U#'^"],[-38,"$]_$UV$RN$JH$BF$BF$BF$BD$BD$BD$BD$BD$BD$BD$BD$BC$BB$BA$B@$C@$D@$E@$F@$G@$H@$I@$J@$K@$L@$M@$P:$P8$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$>3$@3$B3$D3$F3$H3$M3$O3$Q3$S3$U3$U3$V2$W1$W1$W1$X0$X0$X0$X0$X/$X.$W.$T.$N.$F/$>1$53$-5$%7#y9#q;#i>#a@#XB#PD#HF#@H#7M#/U#'^"],[-39,"$[_$VV$NO$FI$DI$BI$BG$BE$BE$BE$BE$BE$BE$BE$BE$BD$BC$BB$BA$B@$B?$B>$C>$D>$E>$F>$G>$H>$I>$J>$N9$P9$P7$P7$P5$K5$I5$G5$E5$C5$A5$?5$=5$=5$>4$@4$B4$D4$F4$H4$M4$O4$Q4$S4$T3$V3$V3$W2$W2$X1$X1$X1$X1$X0$X/$X.$X-$T-$N,$F,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7M#/U#'^"],[-39,"$[_$VV$ON$HG$CF$CD$CC$CA$CA$CA$CA$CA$CA$CA$CA$C@$C?$C>$C=$C;$C:$C9$C8$D8$E8$F8$G8$H8$I8$J8$P6$P6$P6$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$=2$?2$A2$C2$E2$G2$L2$N2$P2$R2$T2$T0$V0$V.$V,$W+$W)$W)$W)$W($W($V($V($R($N($F)$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-39,"$__$WV$RN$JH$DH$CG$CE$CE$CE$CE$CE$CE$CE$CE$CE$CD$CC$CB$CA$C@$C?$C>$D>$E>$F>$G>$H>$I>$J>$K>$M=$P:$P8$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$=2$?2$A2$C2$E2$G2$L2$N2$P2$R2$T2$T0$V0$V.$V,$W+$W)$W'$W'$W&$W&$W&$V&$R&$N&$F&$>($5*$-,$%.#y0#q2#i4#a6#X8#P:#H=#@E#7M#/U#'^"],[-39,"$^_$VV$QN$JH$CH$CH$CH$CF$CF$CF$CF$CF$CF$CF$CF$CE$CD$CC$CB$CA$C@$C?$C>$C=$D=$E=$F=$G=$H=$K;$M:$P8$P6$P6$P6$K6$I6$G6$E6$C6$A6$?6$=6$=4$=2$?2$A2$C2$E2$G2$L2$N2$P2$R2$T2$V2$V2$V2$W1$W1$X0$X0$X0$X/$X.$X-$W-$T,$R,$K,$D,$;.$30$+2$#4#w6#o8#g:#_=#V?#NA#FC#>E#5M#-U#%^"],[-39,"$]_$TV$QN$IF$CF$CD$CC$CC$CC$CC$CC$CC$CC$CC$CC$CB$CA$C@$C?$C>$C=$C;$D;$E;$F;$G;$H;$I;$J;$K;$M:$P8$P6$P6$O5$J5$H5$F5$D5$B5$@5$>5$=4$=2$=2$?2$A2$C2$E2$G2$L2$N2$P2$R2$T2$T2$V2$V2$W1$W1$X1$X1$X1$X0$X/$X.$X-$T-$S-$M,$E,$=.$40$,2$$4#x6#p8#h:#`=#W?#OA#GC#?E#6M#.U#&^"],[-40,"$^_$UW$QR$JK$DK$CJ$CI$CG$CG$CG$CG$CG$CG$CG$CG$CF$CE$CD$CC$CB$CA$C@$C?$C>$C=$C;$C:$D:$E:$H9$K9$M9$P7$P7$P7$O6$J6$H6$F6$D6$B6$@6$>6$=5$=3$=3$?3$A3$C3$E3$G3$L3$N3$P3$R3$T3$T3$V3$W2$W2$W2$X1$X1$X0$X/$X.$X-$W-$V-$U-$N-$F,$>-$5/$-1$%3#y5#q7#i9#a;#X>#P@#HB#@D#7L#/T#']"],[-40,"$^`$VW$QO$JL$DL$CK$CI$CG$CG$CG$CG$CG$CG$CG$CG$CF$CE$CD$CC$CB$CA$C@$C?$C>$C=$D=$E=$F=$G=$H=$L8$N8$P8$P6$P6$O5$J5$H5$F5$D5$B5$@5$>5$=4$=2$=0$>/$@/$B/$D/$F/$K/$M/$O/$Q/$S/$S-$U-$U+$V*$V*$W*$W*$W)$W($W'$W'$V'$V'$R'$N'$F)$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-40,"$^_$UW$PO$IL$CL$CJ$CH$CD$CB$CB$CB$CB$CB$CB$CB$CA$C@$C?$C>$C=$C;$C:$C9$D9$E9$F9$G9$H9$I9$J9$K9$M9$P7$P7$P7$O6$J6$H6$F6$D6$B6$@6$>6$=5$=3$=3$?3$A3$C3$E3$G3$L3$N3$P3$R3$T3$T3$V3$V3$W2$W2$X1$X1$X0$X/$X.$X-$X,$X,$T,$Q,$J,$C,$:-$2/$*1#~3#v5#n7#f9#^;#U>#M@#EB#=D#4L#,T#$]"],[-40,"$[_$WV$ON$GL$CJ$CH$CG$CE$CE$CE$CE$CE$CE$CE$CE$CD$CC$CB$CA$C@$C?$C>$C=$C;$D;$E;$F;$G;$H;$I;$K:$N8$P8$P6$P6$O5$J5$H5$F5$D5$B5$@5$>5$=4$=2$=0$?0$A0$C0$E0$G0$I0$N0$P0$R0$R.$T.$T.$V.$V.$W-$W-$W-$W,$X,$X,$X,$X,$X,$T,$S,$L,$E,$=-$4/$,1$$3#x5#p7#h9#`;#W>#O@#GB#?D#6L#.T#&]"],[-40,"$[_$XV$PO$HI$CD$CC$CC$CC$CC$CC$CC$CC$CC$CC$CC$CB$CA$C@$C?$C>$C=$C;$C;$D;$E;$F;$G;$H;$I;$J;$K;$N9$P9$P7$P7$N7$I7$G7$E7$C7$A7$?7$=7$=5$=3$=3$?3$A3$C3$E3$G3$I3$N3$P3$Q2$S2$T1$U0$V/$V/$W.$W.$W.$X.$X-$X,$X,$X,$X,$T,$T,$M,$F,$>-$5/$-1$%3#y5#q7#i9#a;#X>#P@#HB#@D#7L#/T#']"],[-40,"$]_$WV$ON$GF$BE$BE$BE$BC$BC$BC$BC$BC$BC$BC$BC$BB$BA$B@$B?$B>$B=$B;$B:$C:$D:$E:$F:$G:$H:$I:$L:$M9$P7$P7$P7$N7$I7$G7$E7$C7$A7$?7$=7$=5$=3$=1$>0$@0$B0$D0$F0$H0$M0$O0$Q0$R/$S.$U.$U.$V-$V-$W-$W-$W,$X,$X+$X*$X*$W*$V*$U*$M*$E*$>*$5,$-.$%0#y2#q4#i6#a8#X:#P=#H?#@D#7L#/T#']"],[-41,"$[_$VV$ON$IN$CN$CM$CM$CI$CE$CC$CC$CC$CC$CC$CC$CB$CA$C@$C?$C>$C=$C;$C:$C:$D:$E:$F:$G:$H:$I:$J:$L:$N:$P:$P8$P6$N6$I6$G6$E6$C6$A6$?6$=6$=4$=2$=0$?0$A0$C0$E0$G0$I0$L.$N.$P.$R.$T.$T,$U+$V*$V*$W)$W($W'$W'$W'$W'$W'$W'$V'$R'$N'$F)$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-41,"$^`$VW$QO$IM$DL$DJ$DJ$DF$DD$DD$DD$DD$DD$DD$DD$DC$DB$DA$D@$D?$D>$D=$D=$D=$D=$E=$F=$G=$H=$I=$J=$K;$N9$P9$P7$P7$N7$I7$G7$E7$C7$A7$?7$=7$=5$=3$=3$>2$@2$B2$D2$F2$H2$L1$N1$P1$R1$T1$U0$U0$W0$W0$W0$X0$X/$X.$X-$X,$X+$X*$W*$S*$P*$I*$B*$9+$1-$)/#}1#u3#m5#e7#]9#T;#L>#D@#;E#3M#+U##^"],[-41,"$[_$VV$ON$GL$DI$DG$DE$DC$DC$DC$DC$DC$DC$DC$DC$DB$DA$D@$D?$D>$D=$D;$D:$D9$D9$E9$F9$G9$H9$I9$J9$L9$N9$P9$P7$P5$N5$I5$G5$E5$C5$A5$?5$=5$=3$=3$=3$>2$@2$B2$D2$F2$H2$L1$N1$P1$R1$T1$U0$U0$W0$W0$W0$W/$X/$X.$X-$X,$X+$X*$W*$V*$R*$K*$D*$;+$3-$+/$#1#w3#o5#g7#_9#V;#N>#F@#>E#5M#-U#%^"],[-41,"$]_$UV$MN$EL$DK$DJ$DJ$DF$DD$DD$DD$DD$DD$DD$DD$DC$DB$DA$D@$D?$D>$D>$D>$D>$E>$F>$G>$H>$I>$J>$K>$M>$N=$P=$P:$P8$K8$I8$G8$E8$C8$A8$?8$=8$=6$=4$=4$?4$A4$C4$E4$G4$I4$K4$O3$Q3$R2$T2$U1$U1$V0$W/$W/$W.$W-$X-$X,$X+$X*$X*$W*$T*$S*$L*$E*$=,$4.$,0$$2#x4#p6#h8#`:#W=#O?#GA#?F#6N#.V#&_"],[-41,"$Z^$UU$MN$EL$DK$DI$DH$DD$DB$DB$DB$DB$DB$DB$DB$DA$D@$D?$D>$D=$D;$D:$D9$D8$D8$E8$F8$G8$H8$I8$J8$L8$N8$P8$P6$P4$K4$I4$G4$E4$C4$A4$?4$=4$=4$=4$=4$?4$A4$C4$E4$G4$I4$K4$O3$Q3$R2$S1$U1$U1$V0$W0$W0$W/$W.$X.$X-$X,$X+$X*$W*$V*$U*$M*$E*$>*$5,$-.$%0#y2#q4#i6#a8#X:#P=#H?#@D#7L#/T#']"],[-41,"$Z^$TU$LM$DK$DI$DG$DE$DE$DE$DE$DE$DE$DE$DE$DE$DD$DC$DB$DA$D@$D?$D>$D=$D=$E=$F=$G=$H=$I=$J=$K=$M=$O=$P;$P9$P7$K7$I7$G7$E7$C7$A7$?7$=7$=5$=3$=1$?1$A1$C1$E1$G1$I1$K1$M1$O1$Q1$S1$U1$U/$V.$V.$W.$W-$W,$X,$X+$X+$X+$X+$X+$W+$S+$R+$N+$F+$>-$5/$-1$%3#y5#q7#i9#a;#X>#P@#HB#@D#7L#/T#']"],[-42,"$[^$SV$OO$GM$DJ$DH$DH$DF$DF$DF$DF$DF$DF$DF$DF$DE$DD$DC$DB$DA$D@$D?$D>$D>$D>$D>$E>$F>$G>$H>$I>$K>$M>$O>$P=$P:$P8$K8$I8$G8$E8$C8$A8$?8$=8$=6$=4$=2$=2$?2$A2$C2$E2$G2$K1$M1$O1$Q1$S1$T0$V0$V0$V0$W0$W/$W.$X.$X-$X,$X+$X*$X*$X*$T*$S*$L*$E*$=+$4-$,/$$1#x3#p5#h7#`9#W;#O>#G@#?E#6M#.U#&^"],[-42,"$^_$VV$NO$FM$DM$DK$DI$DI$DI$DI$DI$DI$DI$DI$DI$DH$DG$DF$DE$DD$DC$DB$DB$DB$DB$EB$FB$GB$HB$IB$JB$LB$NB$PB$P@$P>$P;$K;$I;$G;$E;$C;$A;$?;$=;$=9$=7$=5$?5$A5$C5$E5$G5$I5$K5$N3$P3$R3$S2$T1$U0$V/$V/$W/$W.$W-$X-$X,$X+$X*$X*$X*$X*$T*$T*$L*$E*$=,$4.$,0$$2#x4#p6#h8#`:#W=#O?#GA#?F#6N#.V#&_"],[-42,"$Z^$UU$MO$EM$DL$DK$DK$DI$DI$DI$DI$DI$DI$DI$DI$DH$DG$DF$DE$DD$DC$DB$DA$D@$D?$D?$E?$F?$G?$H?$I?$K?$M?$O?$P>$P;$P9$K9$I9$G9$E9$C9$A9$?9$=9$=7$=5$=5$>4$@4$B4$D4$F4$H4$J4$N3$P3$R3$T3$U3$U3$W3$W3$W2$X2$X1$X0$X/$X.$X-$X,$X+$X*$U*$U*$N*$F*$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-42,"$]^$UU$MN$EL$DK$DI$DG$DG$DG$DG$DG$DG$DG$DG$DG$DF$DE$DD$DC$DB$DA$D@$D?$D?$D?$D?$E?$F?$G?$H?$I?$K?$M?$O?$P>$P;$P9$K9$I9$G9$E9$C9$A9$?9$=9$=7$=5$=5$>4$@4$B4$D4$F4$H4$J4$N3$P3$R3$T3$T3$V3$V3$W3$W2$X2$X1$X0$X/$X.$X-$X,$X+$X*$T*$S*$R*$N*$F*$>,$5.$-0$%2#y4#q6#i8#a:#X=#P?#HA#@C#7K#/S#'["],[-42,"$Z^$UU$MN$EI$DI$DI$DI$DG$DG$DG$DG$DG$DG$DG$DG$DF$DE$DD$DC$DB$DA$D@$D?$D?$D?$D?$E?$F?$G?$H?$I?$K?$M?$O?$P>$P;$P9$K9$I9$G9$E9$C9$A9$?9$=9$=7$=5$=3$?3$A3$C3$E3$G3$I3$K3$M3$O3$Q3$S3$U3$U1$V0$V0$W0$W/$X/$X.$X-$X,$X+$X*$X)$X($X($Q($P($M($F($>*$5,$-.$%0#y2#q4#i6#a8#X:#P=#H?#@D#7L#/T#']"],[-43,"$[^$SV$PP$HN$DL$DL$DL$DJ$DJ$DJ$DJ$DJ$DJ$DJ$DJ$DI$DH$DG$DF$DE$DD$DC$DB$DA$D@$D?$D>$D>$E>$F>$G>$I>$K>$M>$O>$P=$P:$P8$K8$I8$G8$E8$C8$A8$?8$=8$=8$=8$=8$>7$@7$B7$D7$F7$H7$J7$O7$Q7$S7$U7$U7$W7$W7$W6$X6$X5$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y/$X/$W/$V/$V/$N/$F/$>0$52$-4$%6#y8#q:#i=#a?#XA#PC#HE#@G#7L#/T#']"],[-43,"$]_$UV$NP$FN$DN$DM$DM$DK$DK$DK$DK$DK$DK$DK$DK$DJ$DI$DH$DG$DF$DE$DD$DC$DB$DB$DB$DB$EB$FB$GB$HB$JB$LB$NB$PB$P@$P>$P;$N;$L;$J;$H;$F;$D;$B;$@;$>;$>9$>7$?6$A6$C6$E6$G6$I6$K6$M6$Q5$S5$S5$T4$U3$V3$V2$W2$X2$X1$X0$X/$X.$X-$X,$X,$X,$X,$W,$T,$N,$M,$E-$=/$41$,3$$5#x7#p9#h;#`>#W@#OB#GD#?F#6K#.S#&["],[-43,"$Z^$TU$LP$DN$DL$DK$DK$DI$DI$DI$DI$DI$DI$DI$DI$DH$DG$DF$DE$DD$DC$DB$DA$D@$D@$D@$D@$E@$F@$G@$H@$J@$L@$N@$P@$P>$P;$P9$N9$L9$J9$H9$F9$D9$B9$@9$>9$>7$>5$>3$?2$A2$C2$E2$G2$I2$M1$O1$Q1$R0$S/$U/$U/$V/$V.$W.$W-$X-$X,$X+$X*$X*$X*$X*$X*$W*$S*$O*$N*$F,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7M#/U#'^"],[-43,"$[^$TU$LN$DL$DK$DK$DK$DI$DI$DI$DI$DI$DI$DI$DI$DH$DG$DF$DE$DD$DC$DB$DA$D@$D?$D>$D>$E>$F>$G>$H>$J>$L>$N>$P>$P;$P9$O8$M8$K8$I8$G8$E8$C8$A8$?8$>7$>5$>5$>5$?4$A4$C4$E4$G4$I4$N4$P4$R4$R4$T4$U3$V3$V2$W2$W1$X1$X0$X/$X.$X-$X,$X+$X*$X)$W)$V)$O)$N)$F*$>,$5.$-0$%2#y4#q6#i8#a:#X=#P?#HA#@C#7K#/S#'["],[-43,"$[^$SU$KM$CG$CE$CE$CE$CE$CE$CE$CE$CE$CE$CE$CE$CD$CC$CB$CA$C@$C?$C>$C=$C;$C:$C:$D:$E:$F:$G:$H:$J:$L:$N:$P:$P:$P:$O9$M9$K9$I9$G9$E9$C9$A9$?9$>8$>8$>8$?7$A7$C7$E7$G7$I7$K7$M7$O7$R5$T5$T5$U4$V3$W3$W2$W1$X1$X0$X/$X.$X-$X,$X+$X*$X)$V'$R'$Q'$M'$F'$>)$5+$--$%/#y1#q3#i5#a7#X9#P;#H>#@C#7K#/S#'["],[-44,"$[^$TU$LP$EM$EK$EI$EH$EF$EF$EF$EF$EF$EF$EF$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E8$E7$E7$F7$H7$J7$L7$N7$P7$P5$P5$O4$M4$K4$I4$G4$E4$C4$A4$?4$>3$>3$>3$>1$@1$B1$D1$F1$H1$J1$L1$N1$P1$R1$S1$U1$U0$V0$W0$W/$W.$W-$X-$X,$X,$X,$X,$X,$X,$W,$V,$U,$N,$M,$E-$=/$41$,3$$5#x7#p9#h;#`>#W@#OB#GD#?F#6K#.S#&["],[-44,"$Z^$SU$LO$EL$EJ$EH$EF$EF$EF$EF$EF$EF$EF$EF$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E9$F9$G9$H9$H9$J9$L9$N9$P9$P9$P9$O8$M8$K8$I8$G8$E8$C8$A8$?8$>7$>7$>7$>7$@7$B7$D7$F7$H7$J7$L7$O7$Q7$S7$T6$U6$V6$W6$X6$X5$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$X,$W,$O,$N,$F,$>,$5.$-0$%2#y4#q6#i8#a:#X=#P?#HA#@C#7K#/S#'["],[-44,"$Z^$UU$NQ$FK$EJ$EH$EF$ED$ED$ED$ED$ED$ED$ED$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E8$E7$E7$E7$E7$F7$H7$J7$L7$N7$P7$P5$P5$O4$M4$K4$I4$G4$E4$C4$A4$?4$>3$>3$>3$>1$@1$B1$D1$F1$H1$J1$L1$N1$P1$R1$R/$T/$U/$V/$V.$W.$W-$W,$W+$X+$X*$X)$X($X($X($X($W($V($O($N($F)$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@E#7M#/U#'^"],[-44,"$]^$UU$MP$EJ$EJ$EJ$EJ$EH$EH$EH$EH$EH$EH$EH$EH$EG$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E;$E;$E;$F;$H;$J;$L;$N;$O:$P9$P7$O6$M6$K6$I6$G6$E6$C6$A6$?6$>5$>3$>3$>1$@1$B1$D1$F1$H1$J1$L1$N1$P1$R1$R/$T/$U/$V/$V.$W.$W-$W,$X,$X+$X*$X)$X($X'$X'$X'$W'$V'$P'$O'$G'$?)$6+$.-$&/#z1#r3#j5#b7#Y9#Q;#I>#AC#8K#0S#(["],[-44,"$Z^$SU$KM$EE$EE$EE$EE$EC$EC$EC$EC$EC$EC$EC$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E8$E7$E6$E5$E4$E4$F4$H4$J4$L4$N4$P4$P2$P2$N2$L2$J2$H2$F2$D2$B2$@2$>2$>2$>2$>2$>2$@2$B2$D2$F2$H2$J2$L2$N2$P2$R2$R0$T0$U0$V0$V/$V.$W.$W-$X-$X,$X+$X*$X*$X*$X*$X*$W*$V*$U*$T*$L+$E+$=-$4/$,1$$3#x5#p7#h9#`;#W>#O@#GB#?D#6L#.T#&]"],[-45,"$]^$TV$NS$FQ$EP$EO$EO$EK$EI$EI$EI$EI$EI$EI$EI$EH$EG$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E9$F8$H8$J8$L8$N8$P8$P6$P4$N4$L4$J4$H4$F4$D4$B4$@4$>4$>2$>2$>2$>2$>2$@2$B2$D2$F2$H2$J2$M2$O2$Q2$S2$T2$U2$V2$W2$W1$W0$X0$X/$X.$X-$X,$X+$X*$X*$X*$W*$V*$U*$N*$N*$F*$>,$5.$-0$%2#y4#q6#i8#a:#X=#P?#HA#@C#7K#/S#'["],[-44,"$_^$WU$RM$JE$CE$CE$CE$CC$CC$CC$CC$CC$CC$CC$CC$CB$CA$C@$C?$C>$C=$C;$C:$C:$C:$C:$D:$E:$F:$G:$H:$H:$J:$L:$N:$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$>8$>6$>4$>4$>4$?3$A3$C3$E3$G3$I3$K3$M3$O3$Q3$S3$T2$U2$V2$W2$W1$W0$X0$X/$X.$X-$X,$X+$X*$X)$X)$X)$W)$S)$O)$N)$G)$?+$6+$.-$&/#z1#r3#j5#b7#Y9#Q;#I>#AC#8K#0S#(["],[-44,"$[^$UU$RM$JE$CE$CE$CE$CE$CE$CE$CE$CE$CE$CE$CE$CD$CC$CB$CA$C@$C?$C>$C=$C;$C:$C9$C9$D9$E9$F9$G9$I9$K9$M9$O9$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$>8$>6$>4$>4$>4$?3$A3$C3$E3$G3$I3$K3$M3$O3$Q3$R2$T2$U2$V2$W2$W1$W0$X0$X/$X.$X-$X,$X+$X*$X)$X($X'$W'$S'$P'$O'$G($?,$6.$.0$&2#z4#r6#j8#b:#Y=#Q?#IA#AC#8K#0S#(["],[-45,"$Z]$RT$JM$EL$EJ$EH$EH$EF$EF$EF$EF$EF$EF$EF$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E8$E8$F8$G8$G8$I8$K8$M8$O8$O8$O8$O8$M8$K8$I8$G8$E8$C8$A8$?8$>7$>5$>5$>5$>5$@5$B5$D5$F5$H5$J5$L5$N5$P5$R5$T5$T4$U4$V4$W4$W3$X3$X2$X1$X0$X/$Y/$Y.$Y-$Y,$Y+$Y+$X+$T+$S+$R+$L+$E+$=-$4/$,1$$3#x5#p7#h9#`;#W>#O@#GB#?D#6L#.T#&]"],[-45,"$[]$TT$SL$MH$GH$EH$EH$EF$EF$EF$EF$EF$EF$EF$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E8$E8$F8$G8$G8$I8$K8$M8$O8$O8$O8$O8$M8$K8$I8$G8$E8$C8$A8$?8$>7$>5$>3$>3$>1$>/$@/$B/$D/$F/$H/$J/$L/$N/$P/$R/$S/$T/$U/$V/$V.$W.$W-$X-$X,$X+$X*$X*$X*$X*$X*$X*$W*$V*$U*$T*$M*$F*$>,$5.$-0$%2#y4#q6#i8#a:#X=#P?#HA#@C#7K#/S#'["],[-45,"$Z]$RT$JM$EL$EJ$EH$EH$EF$EF$EF$EF$EF$EF$EF$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E8$E8$F8$G8$G8$I8$K8$M8$O8$O8$O8$O8$M8$K8$I8$G8$E8$C8$A8$?8$>7$>5$>3$>3$>1$>/$@/$B/$D/$F/$H/$J/$L/$N/$P/$R/$S/$T/$U/$V/$V.$W.$W-$W,$X,$X+$X*$X)$X($X'$X'$X'$W'$V'$U'$N'$N'$G)$?+$6-$./$&1#z3#r5#j7#b9#Y;#Q>#I@#AB#8J#0R#(Z"],[-45,"$Z]$UT$ML$EF$EF$EF$EF$EF$EF$EF$EF$EF$EF$EF$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E8$E8$E8$E8$G8$I8$K8$M8$O8$O8$O8$O8$M8$K8$I8$G8$E8$C8$A8$?8$>7$>7$>7$>7$>7$@7$B7$D7$F7$H7$J7$L7$N7$P7$R7$T7$U7$V7$W7$W6$X6$X5$X4$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y+$X+$T+$S+$S+$K+$D+$;-$3/$+1$#3#w5#o7#g9#_;#V>#N@#FB#>D#5L#-T#%]"],[-45,"$Z]$UT$ML$FF$FF$FF$FF$FF$FF$FF$FF$FF$FF$FF$FF$FE$FD$FC$FB$FA$F@$F?$F>$F=$F;$F:$F9$F9$F9$F9$G9$G9$I9$K9$M9$O9$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$>8$>8$>8$>8$>8$?7$A7$C7$E7$G7$I7$K7$M7$O7$Q7$T7$U7$V7$W7$W6$X6$X5$X4$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y+$X+$T+$T+$T+$M+$F+$>,$5.$-0$%2#y4#q6#i8#a:#X=#P?#HA#@C#7K#/S#'["],[-45,"$Z]$UT$ML$FF$FF$FF$FF$FF$FF$FF$FF$FF$FF$FF$FF$FE$FD$FC$FB$FA$F@$F?$F>$F=$F;$F:$F:$F:$F:$F:$F:$G9$I9$K9$M9$O9$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$>8$>8$>8$>8$>8$@8$B8$D8$F8$H8$J8$L8$N8$P8$R8$T8$U8$V8$W8$X8$Y8$Y7$Y6$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$X,$W,$V,$U,$O+$L*$F*$>,$5.$-0$%2#y4#q6#i8#a:#X=#P?#HA#@C#7K#/S#'["],[-45,"$]]$UT$ML$EJ$EI$EI$EI$EG$EG$EG$EG$EG$EG$EG$EG$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E:$E9$E9$E9$E9$G9$I9$K9$M9$O9$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$>8$>8$>8$>8$>8$@8$B8$D8$F8$H8$J8$L8$N8$P8$R8$T8$U8$V8$W8$W7$X7$Y7$Y6$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y.$Y.$X.$X.$W.$V.$U.$T.$M.$E.$=.$40$,2$$4#x6#p8#h:#`=#W?#OA#GC#?E#6J#.R#&Z"],[-46,"$Z]$UT$PN$HL$FL$FL$FL$FL$FL$FL$FL$FL$FL$FL$FL$FK$FJ$FI$FH$FG$FF$FE$FD$FC$FB$FA$F@$F?$F>$F=$F=$F:$G9$I9$K9$M9$O9$O9$O9$O7$M7$K7$I7$G7$E7$C7$A7$?7$>6$>6$>6$>6$>6$>6$@6$B6$D6$F6$H6$J6$L6$N6$P6$S5$T5$U5$V5$V4$W4$X4$X3$X2$X1$Y1$Y0$Y/$Y.$Y-$Y,$Y,$Y,$X,$X,$W,$S,$R,$N,$M,$F,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7J#/R#'Z"],[-46,"$]]$UT$ON$GL$FK$FK$FK$FK$FK$FK$FK$FK$FK$FK$FK$FJ$FI$FH$FG$FF$FE$FD$FC$FB$FA$F@$F?$F>$F=$F;$F;$F;$G:$I:$K:$M:$O:$O:$O:$O:$J:$H:$F:$D:$B:$@:$?9$?9$?9$?9$?9$?9$?9$?9$A9$C9$E9$G9$I9$K9$M9$O9$Q9$T8$U8$V8$V7$W7$X7$X6$X5$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y+$X+$W+$V+$R+$N+$N+$F,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7J#/R#'Z"],[-46,"$]]$UT$ML$GL$FL$FL$FL$FL$FL$FL$FL$FL$FL$FL$FL$FK$FJ$FI$FH$FG$FF$FE$FD$FC$FB$FA$F@$F?$F>$F=$F=$F:$G9$I9$K9$M9$O9$O9$O9$O7$M7$K7$I7$G7$E7$C7$A7$?7$?7$?7$?7$?7$?7$?5$@4$B4$D4$F4$H4$J4$L4$N4$P4$Q4$S2$T2$U2$V2$W2$W1$X1$X0$X/$X.$X-$X,$Y,$Y+$Y*$Y*$Y*$Y*$X*$W*$V*$R*$N*$M*$F*$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@B#7J#/R#'Z"],[-46,"$Z]$UT$ML$EJ$EI$EI$EI$EI$EI$EI$EI$EI$EI$EI$EI$EH$EG$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E;$E;$E;$E;$E9$G9$I9$K9$M9$O9$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$?9$?9$?9$?9$?9$?9$A9$C9$E9$G9$I9$K9$M9$O9$P8$T8$U8$V8$V7$W7$X7$X6$Y6$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y.$Y.$Y.$X.$X.$W.$S.$R.$N.$N.$F.$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7J#/R#'Z"],[-47,"$Z]$ST$OO$IO$GO$FN$FM$FM$FM$FM$FM$FM$FM$FM$FM$FL$FK$FJ$FI$FH$FG$FF$FE$FD$FC$FB$FA$F@$F@$F@$F@$F>$F;$H;$J;$L;$M:$O:$O:$O:$O:$M:$K:$I:$G:$E:$C:$A:$?:$?:$?:$?:$?:$?:$?:$A:$C:$E:$G:$I:$K:$M:$N9$Q8$R8$T6$U6$V6$W6$X6$X5$X4$X3$X2$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y,$Y,$X,$X,$W,$S,$R,$N,$M,$F,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7J#/R#'Z"],[-47,"$[]$TT$LO$GN$GL$GJ$GJ$GF$GF$GF$GF$GF$GD$GD$GD$GC$GB$GA$G@$G?$G?$G?$G?$G?$G?$G?$G?$G?$G?$G?$G?$G=$G=$H;$J;$L;$M:$O:$O:$O:$N9$L9$J9$H9$F9$D9$B9$@9$?8$?8$?8$?8$?8$?8$?8$A8$C8$E8$G8$I8$K8$M8$O8$P8$S7$T7$U7$V7$W7$W6$X6$Y6$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y+$Y*$X*$W*$S*$R*$N*$N)$F)$>+$5-$-/$%1#y3#q5#i7#a9#X;#P>#H@#@B#7J#/R#'Z"],[-47,"$]]$UT$MO$GO$GM$GK$GI$GG$GG$GG$GG$GG$GG$GG$GG$GF$GE$GD$GC$GB$GA$G@$G?$G>$G=$G;$G;$G;$G;$G;$G;$G;$G;$H:$J:$L:$N:$O9$O9$O9$N8$L8$J8$H8$F8$D8$B8$@8$?7$?7$?7$?7$?7$?7$?7$?7$A7$C7$E7$G7$I7$K7$M7$O5$P5$S4$T4$U4$V4$W4$W3$X3$X2$X1$Y1$Y0$Y/$Y.$Y-$Y,$Y,$Y,$Y,$Y,$X,$W,$V,$R,$Q,$P,$L,$E,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7J#/R#'Z"],[-47,"$Y]$TT$LM$FM$FM$FM$FM$FK$FK$FK$FK$FK$FK$FK$FK$FJ$FI$FH$FG$FF$FE$FD$FC$FB$FA$F@$F?$F>$F=$F;$F;$F;$F;$H;$J;$L;$N;$O:$O:$O:$N9$L9$J9$H9$F9$D9$B9$@9$?8$?8$?8$?8$?8$?8$?6$@5$B5$D5$F5$H5$J5$L5$N5$O5$P5$S4$T4$U4$V4$W4$W3$X3$X2$X1$X0$X/$Y/$Y.$Y-$Y,$Y,$Y,$Y,$Y,$X,$X,$W,$S,$R,$N,$M,$E,$=/$41$,3$$5#x7#p9#h;#`>#W@#OB#GD#?F#6K#.S#&["],[-47,"$[]$ST$KL$EL$EJ$EJ$EJ$EH$EH$EH$EH$EH$EH$EH$EH$EG$EF$EE$ED$EC$EB$EA$E@$E?$E>$E=$E=$E=$E=$E=$E=$E:$F9$H9$J9$L9$N9$O8$O8$O8$M8$K8$I8$G8$E8$C8$A8$?8$?8$?8$?8$?8$?8$?8$?6$@5$B5$D5$F5$H5$J5$L5$N5$O5$P5$S4$T4$U4$V4$W4$W3$X3$X2$X1$X0$X/$Y/$Y.$Y-$Y,$Y+$Y+$Y+$Y+$X+$X+$W+$S+$R+$N+$N+$F+$>/$5/$-1$%3#y5#q7#i9#a;#X>#P@#HB#@D#7I#/Q#'Y"],[-48,"$Y]$TT$PQ$HO$GN$GL$GK$GI$GI$GI$GI$GI$GI$GI$GI$GH$GG$GF$GE$GD$GC$GB$GA$G@$G?$G>$G=$G;$G;$G;$G;$G;$G;$G;$H:$J:$L:$N:$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$?7$?7$?7$?7$?7$?7$?7$?7$?7$@6$A5$C5$E5$J5$K5$O5$P5$S4$T4$U4$V4$W4$W3$X3$X2$X1$X0$X/$Y/$Y.$Y-$Y,$Y+$Y*$Y)$Y($X($W($V($R($Q($N($N($F+$>/$5/$-1$%3#y5#q7#i9#a;#X>#P@#HB#@D#7I#/Q#'Y"],[-48,"$Y]$TT$NQ$HQ$GP$GN$GL$GK$GK$GK$GK$GK$GK$GK$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GA$G@$G?$G>$G=$G;$G;$G9$G9$G9$I9$K9$L8$N8$O7$O7$O7$M7$K7$I7$G7$E7$C7$A7$?7$?7$?7$?7$?7$?7$?7$?7$A7$C7$E7$G7$I7$K7$M7$N7$O7$S7$T7$U7$V7$W7$W6$X6$X5$X4$X3$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y,$Y,$Y,$X,$W,$V,$U,$T,$S,$K,$D,$;1$32$+4$#6#w8#o:#g=#_?#VA#NC#FE#>G#5I#-Q#%Y"],[-48,"$[]$TT$LP$GO$GM$GL$GL$GL$GL$GL$GL$GL$GL$GL$GL$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GA$G@$G?$G?$G?$G?$G=$G=$G=$I=$K=$L;$N;$O:$O:$O:$M:$K:$I:$G:$E:$C:$A:$?:$?:$?:$?:$?:$?:$?:$?:$@9$B9$D9$F9$H9$J9$L9$M9$Q9$R9$S9$U7$V7$W7$W6$X6$X5$X4$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y+$Y+$Y+$X+$X+$W+$S+$R+$N+$M+$F+$>/$51$-3$%5#y7#q9#i;#a>#X@#PB#HD#@F#7K#/S#'["],[-48,"$Z]$RT$JM$GL$GL$GL$GL$GJ$GJ$GJ$GJ$GJ$GJ$GJ$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GA$G@$G?$G>$G=$G=$G=$G=$G:$G:$G:$I:$K:$L9$N9$O8$O8$O8$M8$K8$I8$G8$E8$C8$A8$?8$?8$?8$?8$?8$?8$?8$?8$A8$C8$E8$G8$I8$K8$M8$N8$O8$P8$R6$T4$U4$V4$V3$V2$W2$X2$X1$X0$X/$Y/$Y.$Y-$Y,$Y+$Y+$Y+$Y+$Y+$X+$X+$W+$V+$U+$N+$N+$F+$>/$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7J#/R#'Z"],[-49,"$Y[$QT$LT$GS$GQ$GO$GO$GM$GM$GM$GM$GM$GM$GM$GM$GL$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GA$G@$G?$G>$G>$G;$G9$G9$G9$I9$K9$L8$N8$O7$O7$O7$M7$K7$I7$G7$E7$C7$A7$?7$?7$?7$?7$?7$?7$?7$?7$@6$B6$D6$F6$H6$J6$K6$L6$P6$Q6$R6$S6$U4$V4$V3$V2$W2$W1$X1$X0$X/$Y/$Y.$Y-$Y,$Y+$Y+$Y+$Y+$Y+$X+$X+$W+$V+$U+$Q+$P+$L+$L+$F+$>-$5/$-1$%3#y5#q7#i9#a;#X>#P@#HB#@D#7I#/Q#'Y"],[-49,"$Z[$RT$JT$IS$GS$GQ$GO$GO$GO$GO$GO$GO$GO$GO$GO$GN$GM$GL$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GA$G@$G@$G>$G;$G9$G9$I9$K9$M9$N8$O7$O7$O7$M7$K7$I7$G7$E7$C7$A7$?7$?7$?7$?7$?7$?7$?7$?7$?7$A7$C7$E7$G7$I7$J7$K7$O7$P7$S6$T6$U6$V6$W6$W5$X5$X4$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y.$Z.$Z.$Z.$Z.$Z.$Y.$X.$W.$V.$U.$Q.$Q.$M.$M.$F.$>/$51$-3$%5#y7#q9#i;#a>#X@#PB#HD#@F#7H#/P#'X"],[-49,"$Z[$SU$LU$GP$GP$GP$GP$GP$GP$GP$GP$GP$GP$GP$GP$GO$GN$GM$GL$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GA$GA$G?$G=$G:$G:$I:$K:$M:$O:$O:$O:$O:$M:$K:$I:$G:$E:$C:$A:$?:$?:$?:$?:$?:$?:$?:$?:$@9$B9$D9$F9$H9$J9$K9$L9$O8$P8$S7$T7$U7$V7$W7$X7$X6$X5$Y5$Y4$Y3$Y2$Y1$Z1$Z0$Z/$Z.$Z-$Z-$Z-$Z-$Z-$Z-$V-$U-$T-$S-$R-$N-$M-$F-$>/$51$-3$%5#y7#q9#i;#a>#X@#PB#HD#@F#7H#/P#'X"],[-49,"$Y[$QS$JS$HS$GR$GP$GO$GM$GM$GM$GM$GM$GM$GM$GM$GL$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GA$G@$G?$G>$G>$G;$G9$G7$G7$I7$K7$M7$O7$O7$O7$O7$M7$K7$I7$G7$E7$C7$A7$?7$?7$?7$?7$?7$?7$?7$?7$@6$B6$D6$F6$H6$J6$K6$L6$M6$P5$Q5$S3$T3$U3$U2$V2$W2$W1$X1$X0$X/$Y/$Y.$Y-$Y,$Y,$Y,$Y,$Y,$Y,$Y,$Y,$Y,$X,$T,$S,$R,$Q,$M,$M,$F,$>.$50$-2$%4#y6#q8#i:#a=#X?#PA#HC#@E#7J#/R#'Z"],[-50,"$Z]$RU$MU$GU$GS$GQ$GQ$GO$GO$GO$GO$GO$GO$GO$GO$GN$GM$GL$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GB$GB$GB$G@$G>$G;$G9$G9$I9$K9$M9$O9$O9$O9$O9$M9$K9$I9$G9$E9$C9$A9$?9$?9$?9$?9$?9$?9$?9$?9$@8$B8$D8$F8$H8$I8$J8$K8$N7$O7$Q5$S3$T3$U3$U2$V2$W2$W1$X1$X0$X/$X.$Y.$Y.$Y.$Y.$Z.$Z.$Z.$Z.$Z.$Z.$Z.$Y.$X.$W.$V.$U.$T.$S.$L.$E.$=/$41$,3$$5#x7#p9#h;#`>#W@#OB#GD#?F#6H#.P#&X"],[-50,"$Y]$RT$JS$HS$GR$GQ$GQ$GO$GO$GO$GO$GO$GO$GO$GO$GN$GM$GL$GK$GJ$GI$GH$GG$GF$GE$GD$GC$GB$GB$GB$GB$G@$G>$G;$G9$H8$J8$K7$M7$O7$O7$O7$O7$M7$K7$I7$G7$E7$C7$A7$?7$?7$?7$?7$?7$?7$?7$?5$?3$A3$C3$E3$G3$H3$I3$J3$K3$O3$P3$Q3$S1$T1$U1$V1$V0$W0$X0$X/$X.$X-$X,$Y,$Y,$Y,$Y,$Y,$Y,$Y,$Y,$Y,$Y,$X,$W,$S,$R,$Q,$P,$L,$K,$C-$:/$21$*3#~5#v7#n9#f;#^>#U@#MB#ED#=F#4H#,P#$X"],[-50,"$Z]$RU$JP$HP$HO$HO$HO$HM$HM$HM$HM$HM$HM$HM$HM$HL$HK$HJ$HI$HH$HG$HF$HE$HD$HC$HB$HA$H@$H?$H>$H>$H;$H;$H;$H;$H;$I:$K:$M:$O:$O:$O:$O:$M:$K:$I:$G:$E:$C:$A:$?:$?:$?:$?:$?:$?:$?:$?:$?:$@9$B9$D9$F9$G9$H9$L9$M9$O7$S7$T7$U7$V7$W7$X7$X6$X5$Y5$Y4$Y3$Y2$Y1$Y0$Y/$Y.$Y-$Y,$Y,$Y,$Y,$Y,$Y,$Y,$X,$T,$S,$R,$Q,$M,$L,$D-$;/$31$+3$#5#w7#o9#g;#_>#V@#NB#FD#>F#5H#-P#%X"],[-50,"$Y[$QT$IS$HR$HP$HN$HL$HL$HL$HL$HL$HL$HL$HL$HL$HK$HJ$HI$HH$HG$HF$HE$HD$HC$HB$HA$H@$H?$H?$H?$H?$H=$H:$H8$H6$H4$J4$L4$M3$O3$O3$O3$O3$M3$K3$I3$G3$E3$C3$A3$?3$?3$?3$?3$?3$?3$?3$?3$?3$A3$C3$E3$G3$H3$I3$J3$K3$O3$P3$Q3$S1$T1$U1$V1$V0$W0$W/$X/$X/$Y/$Y/$Y/$Y/$Z/$Z/$Z/$Z/$Z/$Z/$Z/$Z/$Z/$Y/$X/$W/$V/$U/$Q/$P/$O/$N/$M/$E/$=1$43$,5$$7#x9#p;#h>#`@#WB#OD#GF#?H#6J#.O#&W"],[-51,"$Y[$RU$KU$JT$HT$HR$HQ$HM$HK$HK$HK$HK$HK$HK$HK$HJ$HI$HH$HG$HF$HE$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$JD$LD$MC$OC$OC$SB$KB$CB$:B$2B$*B#~B#vB#nB#fB#^B#UB#MB#EB#=B#=B#=B#=B#=B#=B#=B#>B#?B#@B#AB#BB#CB#DB#EB#FB#GB#GC#HC#IC#JC#JD#JE#KE#KF#JF#JG#JH#IH#BN#9V#1_"],[-51,"$Y]$RT$JS$HS$HQ$HP$HP$HN$HN$HN$HN$HN$HN$HN$HN$HM$HL$HK$HJ$HI$HH$HG$HF$HE$HE$HE$HE$HE$HE$HE$HE$HC$HC$HC$HC$HC$HC$JC$LC$MB$OB$OB$QB$KB$CB$:B$2B$*B#~B#vB#nB#fB#^B#UB#MB#EB#=B#=B#=B#=B#=B#=B#=B#=B#>B#?B#@B#AB#BB#CB#DB#EB#FB#GB#HB#IB#JB#JC#JD#JE#JF#KF#LF#MF#FF#>N#5V#-_"],[-51,"$Y[$QT$IS$HR$HP$HP$HP$HP$HP$HP$HP$HP$HP$HP$HP$HO$HN$HM$HL$HK$HJ$HI$HH$HG$HG$HG$HG$HG$HG$HG$HG$HE$HE$HE$HE$HE$ID$KD$LC$MB$OB$OB$QB$KB$CB$:B$2B$*B#~B#vB#nB#fB#^B#UB#MB#EB#>B#>B#>B#>B#>B#>B#>B#>B#>B#?B#@B#AB#BB#CB#DB#EB#FB#GB#HB#HC#IC#JC#JD#JE#JF#JG#JH#JI#JJ#CJ#:O#2W#,_"],[-51,"$Y[$QT$IS$HR$HQ$HQ$HQ$HO$HO$HO$HO$HO$HO$HO$HO$HN$HM$HL$HK$HJ$HI$HH$HG$HF$HE$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$HD$IC$KC$MC$MC$OC$OC$QC$JB$BB$9B$1B$)B#}B#uB#mB#eB#]B#TB#LB#DB#>B#>B#>B#>B#>B#>B#>B#>B#>B#?B#@B#AB#BB#CB#DB#EB#FB#GB#HB#HC#IC#ID#JD#JE#JF#JG#JH#JI#JJ#CJ#:O#2W#,_"],[-51,"$Y[$QT$IM$HL$HL$HL$HL$HL$HL$HL$HL$HL$HL$HL$HL$HK$HJ$HI$HH$HG$HG$HG$HG$HG$HG$HG$HG$HG$HG$HG$HG$HE$HE$HE$HE$HE$ID$KD$MD$MD$OD$PC$PC$IB$AB$8B$0B$(B#|B#tB#lB#dB#[B#SB#KB#CB#>B#>B#>B#>B#>B#>B#>B#>B#>B#?B#@B#AB#BB#CB#DB#EB#FB#GB#HB#HC#IC#ID#JD#JE#JF#JG#JH#JI#JJ#HL#@N#7V#/_"],[-51,"$[[$XS$PN$HN$HN$HN$HN$HN$HN$HN$HN$HN$HN$HN$HN$HM$HL$HK$HJ$HI$HH$HG$HG$HG$HG$HG$HG$HG$HG$HG$HG$HE$HE$HE$HE$HE$JE$LE$LE$NE$OD$OD$PC$IB$AB$8B$0B$(B#|B#tB#lB#dB#[B#SB#KB#CB#?B#?B#?B#?B#?B#?B#?B#?B#?B#?C#@C#AC#BC#CC#DC#EC#FC#GC#HC#HD#HE#IE#JE#JF#JG#JH#JI#JJ#JK#IK#AP#9V#1_"],[-51,"$Y[$XS$PN$IN$IN$IN$IN$IN$IN$IN$IN$IN$IN$IN$IN$IM$IL$IK$IJ$II$IH$IG$IG$IG$IG$IG$IG$IG$IG$IG$IG$IG$IG$IG$IG$IG$IG$KG$MG$NF$OE$OE$OE$KE$CE$:E$2E$*E#~E#vE#nE#fE#^E#UE#ME#EE#=E#=E#=E#=E#=E#=E#=E#=E#>E#?E#@E#AE#BE#CE#DE#EE#FE#GE#GE#HE#HE#IE#JE#JF#JG#JH#JI#JJ#JK#JL#BN#9V#1_"],[-51,"$[]$VT$OL$IL$IK$IK$IK$IK$IK$IK$IK$IK$IK$IK$IK$IJ$II$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$IH$JG$LG$MF$OF$OF$OF$OF$KE$CE$:E$2E$*E#~E#vE#nE#fE#^E#UE#ME#EE#=E#=E#=E#=E#=E#=E#=E#=E#>E#?E#@E#AE#BE#CE#DE#EE#FE#GE#GE#HE#HE#IE#JE#JE#JE#JE#JE#JE#KE#HF#@N#7V#/_"],[-51,"$][$US$PL$IK$IK$IK$IK$IK$IK$IK$IK$IK$IK$IK$IK$IJ$II$IH$IG$IF$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$KE$ME$OE$OE$OE$OE$GE$?E$6E$.E$&E#zE#rE#jE#bE#YE#QE#IE#AE#>E#>E#>E#>E#>E#>E#>E#>E#>E#>E#?E#@E#AE#BE#CE#DE#EE#FE#GE#HE#HE#IE#IF#IG#JG#JH#JI#JJ#JK#JL#CL#:Q#2Y#,a"],[-52,"$[[$TS$QN$KN$IN$IM$IM$IM$IM$IM$IM$IM$IM$IM$IM$IL$IK$IJ$II$IH$IG$IF$IE$ID$IC$IB$IB$IB$IB$IB$IB$I@$I@$I@$I@$I@$I@$I@$J?$L?$N?$P?$R?$M?$EE$=M$4U$,^$$f##~##~#of#g^#_U#VM#NE#FE#>E#>E#>E#>E#>E#>E#>E#>E#>E#>E#?E#@E#AE#BE#CE#DE#EE#FE#GE#HE#HE#HF#IF#IG#JG#JH#JI#JJ#JK#JL#CL#:Q#2Y#,a"],[-52,"$[[$TS$QN$KN$IN$IN$IN$IL$IL$IL$IL$IL$IL$IL$IL$IK$IJ$II$IH$IG$IF$IE$ID$IC$IC$IC$IC$IC$IC$IC$IC$IA$IA$IA$IA$IA$IA$J@$J@$L@$N@$O?$R?$M?$EE$=M$4U$,^$$f##~##~#nd#f[#^S#UK#MF#EF#=F#=F#=F#=F#=F#=F#=F#=F#=F#>F#?F#@F#AF#BF#CF#DF#EF#FF#GF#HF#HG#IG#IH#II#JI#JJ#JK#JL#JM#IM#IN#BN#9V#1_"],[-52,"$Y[$QS$IQ$IP$IP$IP$IP$IN$IN$IN$IN$IN$IN$IN$IN$IM$IL$IK$IJ$II$IH$IG$IF$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$IE$JD$LD$ND$ND$PD$UD$MD$ED$=L$4T$,]$$e##~##~#of#g^#_U#VM#NE#FE#>E#>E#>E#>E#>E#>E#>E#>E#>E#>E#?E#@E#AE#BE#CE#DE#EE#FE#GE#HE#HE#HF#IF#IG#JG#JH#JI#JJ#JK#JL#HN#AN#8V#0_"],[-52,"$Y[$QS$JS$JQ$JO$JN$JN$JL$JL$JL$JL$JL$JL$JL$JL$JK$JJ$JI$JH$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JE$JE$JE$JE$JE$JE$JE$KD$MD$OD$QD$SD$MD$ED$=L$4T$,]$$e##~##~#ne#f]#^T#UL#MF#EF#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#?F#@F#AF#BF#CF#DF#EF#EF#FF#GF#HF#HF#IF#IG#JG#JH#JI#JJ#JK#IK#IL#AN#8V#0_"],[-52,"$Y[$RS$JR$JP$JN$JM$JM$JK$JK$JK$JK$JK$JK$JK$JK$JJ$JI$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JF$JF$JF$JF$JF$JF$JF$LF$ME$OE$OE$RE$ME$EE$=K$4S$,[$$d##~##~#ne#f]#^T#UL#MF#EF#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#?F#@F#AF#BF#CF#DF#EF#FF#GF#GF#HF#IF#IG#JG#JH#JI#JJ#JK#JL#JM#CM#:U#2^"],[-52,"$Z]$ST$KO$JN$JN$JN$JN$JN$JN$JN$JN$JN$JN$JN$JN$JM$JL$JK$JJ$JI$JH$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$LG$MF$OF$OF$QF$MF$EF$=K$4S$,[$$d##~##~#nf#f^#^U#UM#MG#EG#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#?F#@F#AF#BF#CF#DF#EF#FF#GF#GF#HF#HF#HF#IF#IF#IF#IF#IF#IG#IH#HH#@M#7U#/^"],[-53,"$Z[$RT$JS$JQ$JO$JM$JM$JM$JM$JM$JM$JM$JM$JM$JM$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JJ$JJ$JJ$JJ$JJ$JJ$JJ$KI$LH$MG$OG$OG$PF$MF$EF$=K$4S$,[$$d##~##~##~#kd#c[#ZS#RK#JC#B?#9?#9?#9?#9?#9?#9?#:?#;?#=?#>?#??#@?#A?#B?#C?#D?#E?#F?#F@#G@#H@#HA#HB#IB#IC#ID#IE#IF#IG#IH#HH#@M#7U#/^"],[-53,"$XZ$RT$KT$JS$JQ$JO$JO$JO$JO$JO$JO$JO$JO$JO$JO$JN$JM$JL$JK$JJ$JI$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$JH$KG$MG$MG$OG$OG$PF$MF$EF$=L$4T$,]$$e##~##~##~#kd#c[#ZS#RK#JC#B?#;?#;?#;?#;?#;?#;?#;?#;?#=?#>?#??#@?#A?#B?#C?#D?#E?#F?#F@#G@#H@#HA#HB#IB#IC#ID#IE#IF#IG#IH#HH#@M#7U#/^"],[-53,"$YZ$RT$JT$JS$JS$JS$JS$JQ$JQ$JQ$JQ$JQ$JQ$JQ$JQ$JP$JO$JN$JM$JL$JK$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JH$JH$JH$JH$JH$JH$JH$KG$MG$MG$OG$OG$PG$MG$EG$=K$4S$,[$$d##~##~##~#kd#c[#ZS#RK#JC#B?#;?#;?#;?#;?#;?#;?#;?#;?#;@#=@#>@#?@#@@#A@#B@#C@#D@#E@#F@#G@#H@#HA#HB#IB#IC#ID#IE#IF#IG#IH#HH#@M#7U#/^"],[-53,"$YZ$QS$JS$JQ$JO$JO$JO$JO$JO$JO$JO$JO$JO$JO$JO$JN$JM$JL$JK$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$JJ$LJ$NJ$NJ$PJ$PJ$QI$MH$EH$=K$4S$,[$$d##~##~##~#kd#c[#ZS#RK#JC#B?#;?#;?#;?#;?#;?#;?#;?#;?#;?#=?#>?#??#@?#A?#B?#C?#D?#E?#F?#G?#H?#H@#HA#HB#HC#IC#ID#IE#IF#IG#HG#AM#8U#0^"],[-54,"$YZ$QW$LW$KV$KT$KS$KS$KO$KM$KM$KM$KM$KM$KM$KM$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$KL$LK$MJ$NI$OH$OH$PH$MH$EH$=K$4S$,[$$d##~##~##~#kd#c[#ZS#RK#JE#BE#:F#:F#:F#:F#:F#:F#:F#:F#;F#=F#>F#?F#@F#AF#BF#CF#DF#EF#EG#FG#GG#HG#HH#IH#II#IJ#IK#IL#IM#IN#HN#HO#@Q#7V#/_"],[-54,"$YZ$QU$KU$KS$KQ$KO$KM$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$MJ$OJ$OJ$OJ$OJ$MJ$EJ$=K$4S$,[$$d##~##~##~#kd#c[#ZS#RK#JE#BE#:F#:F#:F#:F#:F#:F#:F#:F#;F#=F#>F#?F#@F#AF#BF#CF#DF#EF#EF#FF#GF#GG#HG#HH#IH#II#IJ#IK#IL#IM#HM#HN#@P#7U#/^"],[-54,"$YZ$QW$LW$KV$KT$KR$KQ$KO$KO$KO$KO$KO$KO$KO$KO$KN$KM$KL$KK$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KH$KH$KH$KH$KH$KH$KH$KH$KH$MH$NG$OF$OF$OF$GF$?L$6T$.]$&e##~##~##~##~#ke#c]#ZT#RL#JF#BF#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#>F#?F#@F#AF#BF#CF#DF#EF#FF#GF#GG#HG#HH#HI#II#IJ#IK#IL#IM#HM#HN#@P#7U#/^"],[-55,"$ZZ$TX$MX$KX$KV$KU$KU$KQ$KO$KO$KO$KO$KO$KO$KO$KN$KM$KL$KK$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KJ$KH$KH$KH$KH$KH$KH$KH$KH$KH$KH$MH$NG$OF$OF$OF$GF$?L$6T$.]$&e##~##~##~##~#ke#c]#ZT#RL#JF#BF#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#>F#?F#@F#AF#BF#CF#DF#EF#FF#FF#GF#HF#HF#HG#IG#IH#II#IJ#IK#IL#IM#BM#9U#1^"],[-55,"$Y[$RW$KW$KU$KT$KT$KT$KR$KR$KR$KR$KR$KR$KR$KR$KQ$KP$KO$KN$KM$KL$KK$KJ$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$LH$NH$NH$OH$OH$OH$GH$?K$6S$.[$&d##~##~##~##~#kd#c[#ZS#RK#JF#BF#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#>F#?F#@F#AF#BF#CF#DF#EF#FF#FF#GF#HF#HF#HF#HF#HF#IF#IF#IF#IF#IF#CM#:U#2^"],[-55,"$Z[$RV$KV$KT$KR$KR$KR$KR$KR$KR$KR$KR$KR$KR$KR$KQ$KP$KO$KN$KM$KL$KK$KJ$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$LH$NH$NH$OH$OH$OH$GH$?K$6S$.[$&d##~##~##~##~#ke#c]#ZT#RL#JF#BF#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#>F#?F#@F#AF#BF#CF#CF#DF#EF#FF#GF#HF#HF#HF#HF#HF#IF#IF#IF#IG#IH#AM#8U#0^"],[-56,"$Z[$RZ$KZ$KX$KV$KT$KR$KR$KR$KR$KR$KR$KR$KR$KR$KQ$KP$KO$KN$KM$KL$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$KI$MI$OI$OI$OI$OI$GI$?L$6T$.]$&e##~##~##~##~#ke#c]#ZT#RL#JF#BF#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#=F#=G#>G#?G#@G#AG#BG#CG#DG#EG#EH#FH#GH#GI#HI#HJ#IJ#IK#IL#IM#HM#HN#GN#?P#6U#.^"],[-56,"$YZ$QY$LY$LW$LU$LT$LT$LP$LL$LL$LL$LL$LL$LL$LK$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$MI$OI$OI$OI$OI$GI$?J$6R$.Z$&c##~##~##~##~#lg#d_#[V#SN#KF#CF#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>G#?G#@G#AG#BG#CG#DG#EG#EH#FH#GH#GI#HI#HJ#HK#IK#IL#HL#HM#HN#GN#?P#6U#.^"],[-56,"$YZ$RZ$MZ$LU$LS$LQ$LQ$LM$LM$LM$LM$LM$LM$LK$LK$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$MI$OI$OI$OI$OI$GI$?J$6R$.Z$&c##~##~##~##~#lg#d_#[V#SN#KF#CF#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#?F#@F#AF#BF#CF#DF#EF#EF#FF#GF#GF#HF#HG#HH#HI#HJ#HK#HL#HM#GM#AN#8V#0_"],[-56,"$XY$PX$MX$LW$LU$LS$LQ$LO$LO$LO$LO$LO$LO$LO$LO$LN$LM$LL$LK$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$MJ$OJ$OJ$OJ$OJ$GJ$?J$6R$.Z$&c##~##~##~##~#kd#c[#ZS#RK#JH#BH#=H#=H#=H#=H#=H#=H#=H#=H#=H#=H#=H#=H#>H#?H#@H#AH#BH#BH#CH#DH#EH#FH#FH#GH#HH#HH#HH#HI#HJ#HK#HL#HM#GM#CM#:U#2^"],[-57,"$WZ$OY$LY$LW$LU$LS$LR$LN$LN$LN$LN$LN$LN$LN$LN$LM$LM$LM$LM$LM$LM$LM$LM$LM$LM$LM$LM$LM$LM$LM$LM$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$MJ$MJ$OJ$OJ$OJ$OJ$GJ$?J$6R$.Z$&c##~##~##~##~#kc#cZ#ZR#RJ#JF#BF#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#AF#BF#CF#DF#EF#FF#FF#GF#GF#HF#HF#HF#HF#HF#HF#IF#CF#:M#2U#.^"],[-57,"$XZ$QZ$LZ$LX$LV$LT$LS$LQ$LQ$LQ$LQ$LQ$LQ$LQ$LQ$LP$LO$LN$LM$LL$LK$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$NJ$NJ$OJ$OJ$OJ$GJ$?J$6R$.Z$&c##~##~##~##~#kc#cZ#ZR#RJ#JJ#BJ#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#?J#@J#AJ#BJ#CJ#DJ#EJ#EJ#EJ#FJ#FJ#GJ#GJ#HJ#HJ#HJ#HK#HL#HM#GM#FM#>O#5T#-]"],[-57,"$XY$PX$MX$LW$LU$LS$LS$LS$LS$LS$LS$LS$LS$LS$LS$LR$LQ$LP$LO$LN$LM$LL$LK$LJ$LI$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$MG$MG$NF$NF$QF$IF$AJ$8R$0Z$(c##~##~##~##~##~##~#hc#`Z#WR#OJ#GF#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#@F#AF#BF#CF#CF#DF#EF#EF#FF#GF#GF#GF#GF#GF#GG#GH#GI#GJ#FJ#>L#5T#-]"],[-58,"$[^$S]$L]$LZ$LX$LW$LW$LS$LQ$LQ$LQ$LQ$LQ$LQ$LQ$LP$LO$LN$LM$LL$LK$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$MI$MI$NH$OG$QG$IG$AJ$8R$0Z$(c##~##~##~##~##~##~#he#`]#WT#OL#GF#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#?F#@F#AF#BF#CF#CF#DF#EF#EF#FF#GF#GF#GF#GG#GH#GI#GJ#GK#GL#FL#>N#5V#.]"],[-57,"$XZ$PW$JV$JV$JV$JV$JV$JT$JT$JT$JT$JT$JT$JT$JT$JS$JR$JQ$JP$JO$JN$JM$JL$JK$JJ$JI$JH$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$JG$LG$MF$NF$NF$PF$HF$@J$7R$/Z$'c##~##~##~##~##~##~#hc#`Z#WR#OJ#GG#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#@F#AF#BF#CF#DF#EF#EF#FF#FF#GF#GF#GG#GH#GI#GJ#GK#GL#FL#>N#5V#.]"],[-57,"$XZ$PU$JU$JS$JS$JS$JS$JS$JS$JS$JS$JS$JS$JS$JS$JR$JQ$JP$JO$JN$JM$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$JL$KK$LJ$NJ$NJ$NJ$OJ$IJ$AJ$8R$0Z$(c##~##~##~##~##~##~#hd#`[#WS#OK#GH#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#@H#AH#BH#BH#CH#DH#EH#FH#FH#GH#GH#GH#GH#GI#GJ#GK#GL#GM#@M#7U#/^"],[-57,"$YZ$QW$IV$IT$IT$IT$IT$IT$IT$IT$IT$IT$IT$IT$IT$IS$IR$IQ$IP$IO$IN$IM$IM$IM$IM$IM$IM$IM$IM$IM$IM$IK$IK$IK$IK$IK$IK$IK$IK$IK$KK$KK$MK$NJ$NJ$NJ$NJ$IJ$AJ$8R$0Z$(c##~##~##~##~##~##~#hd#`[#WS#OK#GH#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#?H#@H#AH#BH#BH#CH#DH#EH#EH#FH#FH#GH#GH#GH#GH#GI#GJ#GK#GL#?N#6V#._"],[-57,"$YY$QX$KX$KX$KX$KX$KX$KV$KV$KV$KV$KV$KV$KV$KV$KU$KT$KS$KR$KQ$KP$KO$KN$KM$KL$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$KK$MK$NJ$NJ$NJ$NJ$IJ$AJ$8R$0Z$(c##~##~##~##~##~##~#he#`]#WT#OL#GI#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#@I#AI#AI#BI#CI#DI#DI#EI#FI#FI#GI#GI#GI#GI#GI#GJ#GK#GL#?N#6V#._"],[-57,"$YZ$QW$MV$MU$MU$MU$MU$MS$MS$MS$MS$MS$MS$MS$MS$MR$MQ$MP$MO$MN$MM$ML$ML$ML$ML$ML$ML$ML$ML$ML$ML$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$NJ$NJ$NJ$NJ$HJ$@J$7R$/Z$'c##~##~##~##~##~##~#he#`]#WT#OL#GI#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#@I#AI#BI#CI#CI#DI#EI#EI#FI#GI#GI#GI#GI#GI#GJ#HJ#IJ#AL#8T#0]"],[-57,"$YY$QX$MX$MW$MW$MW$MW$MU$MU$MU$MU$MU$MU$MU$MU$MT$MS$MR$MQ$MP$MO$MN$MM$ML$MK$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$MJ$NJ$NJ$NJ$NJ$FJ$>J$5R$-Z$%c##~##~##~##~##~##~#hc#`Z#WR#OJ#GI#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#@I#AI#BI#CI#CI#DI#EI#EI#FI#FI#GI#GI#GJ#GK#GL#GM#FM#FN#?N#6V#._"],[-57,"$YY$QV$MV$MT$MT$MT$MT$MT$MT$MT$MT$MT$MT$MT$MT$MS$MR$MQ$MP$MO$MN$MM$ML$MK$MJ$MI$MH$MG$MF$ME$ME$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$OC$QC$SC$KC$CJ$:R$2Z$*c##~##~##~##~##~##~##~#he#`]#WT#OL#GI#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#@I#AI#BI#CI#CI#DI#EI#EI#FI#FI#FJ#GJ#GK#GL#GM#GN#FN#FO#?O#6T#.]"],[-57,"$WY$OV$NV$MU$MT$MT$MT$MR$MR$MR$MR$MR$MR$MR$MR$MQ$MP$MO$MN$MM$ML$MK$MJ$MI$MH$MG$MF$ME$MD$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$MC$OC$QC$KC$CJ$:R$2Z$*c##~##~##~##~##~##~##~#hc#`Z#WR#OJ#GI#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#@I#@I#AI#BI#CI#CI#DI#EI#EI#FI#FJ#GJ#GK#GL#GM#GN#FN#FO#BO#9T#1]"],[-58,"$YY$QX$OX$NW$NU$NT$NT$NR$NR$NR$NR$NR$NR$NR$NR$NQ$NP$NO$NN$NM$NL$NK$NJ$NI$NH$NG$NF$NE$NE$NE$NE$NC$NC$NC$NC$NC$NC$NC$NC$NC$NC$NC$NC$NC$NC$NC$QC$KC$CJ$:R$2Z$*c##~##~##~##~##~##~##~#hc#`Z#WR#OJ#GJ#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#@J#AJ#BJ#CJ#DJ#EJ#EJ#EJ#FJ#FJ#GJ#GJ#GK#GL#GM#GN#HN#BO#9T#1]"],[-58,"$YY$QX$NX$NV$NT$NS$NS$NQ$NQ$NQ$NQ$NQ$NQ$NQ$NQ$NP$NO$NN$NM$NL$NK$NJ$NI$NH$NG$NF$NF$NF$NF$NF$NF$ND$ND$ND$ND$ND$ND$ND$ND$ND$ND$ND$ND$ND$ND$OC$QC$JC$BJ$9R$1Z$)c##~##~##~##~##~##~##~#hc#`Z#WR#OJ#GJ#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#AI#BI#BI#CI#DI#DI#EI#EI#FI#GI#GJ#GK#GL#HL#IL#JL#CL#:T#2]"],[-58,"$VY$NV$NV$NU$NU$NU$NU$NS$NS$NS$NS$NS$NS$NS$NS$NR$NQ$NP$NO$NN$NM$NL$NK$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$NJ$OI$QI$JI$BJ$9R$1Z$)c##~##~##~##~##~##~##~#hd#`[#WS#OM#GM#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#@M#AM#BM#BM#CM#DM#DM#EM#FM#FM#FM#FN#GN#GO#GP#GQ#FQ#FR#ER#>R#5T#.]"],[-59,"$Z]$R]$O]$N[$NY$NX$NX$NT$NR$NR$NR$NR$NR$NR$NR$NQ$NP$NO$NN$NM$NL$NK$NK$NK$NK$NK$NK$NK$NK$NK$NK$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$OI$II$AJ$8R$0Z$(c##~##~##~##~##~##~##~#hd#`[#WS#OM#GM#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#?M#@M#AM#BM#CM#DM#DM#EM#FM#FM#FM#FM#FM#GM#GN#GO#FO#FP#FQ#?Q#6V#._"],[-59,"$Z^$RZ$QZ$OZ$NY$NW$NV$NT$NT$NT$NT$NT$NT$NT$NT$NS$NR$NQ$NP$NO$NN$NM$NL$NK$NK$NK$NK$NK$NK$NK$NK$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$OI$II$AL$8T$0]$(e##~##~##~##~##~##~##~##~#fd#^[#US#MK#EC#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=D#>D#>E#?E#@E#AE#BE#CE#CF#CG#DG#DH#EH#FH#FI#GI#GJ#GK#GL#GM#GN#AO#8T#0]"],[-59,"$WZ$PZ$PZ$OY$OW$OV$OV$OR$OP$OP$OP$OP$OP$OP$OP$OO$ON$OM$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$JL$BL$9R$1Z$)c##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#EC#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#=C#>C#?C#@C#@D#AD#BD#BE#CE#DE#DF#EF#EG#FG#FH#FI#FJ#FK#FL#FM#DO#;T#3]"],[-60,"$Y[$R[$Q[$O[$OY$OX$OX$OT$OR$OR$OR$OR$OR$OR$OR$OQ$OP$OO$ON$OM$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$OL$IL$AL$8R$0Z$(c##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#EI#=I#=I#=I#=I#=I#=I#=I#=I#=I#=I#=I#=I#=I#=I#=I#>I#>I#?I#@I#@I#AI#BI#CI#CI#DI#DI#EI#EJ#FJ#FK#FL#FM#GM#HM#IM#DO#;T#3]"],[-60,"$Z^$R]$P]$O[$OY$OX$OX$OV$OV$OV$OV$OV$OV$OV$OV$OU$OT$OS$OR$OQ$OP$OO$OO$OO$OO$OO$OO$OO$OO$OO$OO$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$JM$BM$9R$1Z$)c##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#EJ#=J#=J#=J#=J#=J#=J#=J#=J#=J#=J#=J#=J#=J#=J#=J#=J#>J#?J#@J#AJ#BJ#CJ#CJ#DJ#DJ#DJ#EJ#EK#EL#FL#FM#FN#FO#FP#FQ#FR#?R#6T#.]"],[-60,"$W[$O[$M[$L[$L[$L[$L[$LY$LY$LY$LY$LY$LY$LY$LY$LX$LW$LV$LU$LT$LS$LR$LQ$LP$LO$LN$LM$LL$LK$LJ$LJ$LH$LF$LD$LD$LD$LD$LD$LD$LD$LD$LD$LD$LD$LD$LD$LD$LD$LD$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#FI#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#?I#@I#AI#BI#CI#DI#DJ#DK#EK#EL#EM#FM#FN#FO#FP#FQ#FR#FS#BS#9U#1^"],[-60,"$VZ$OZ$OZ$OX$OV$OV$OV$OV$OV$OV$OV$OV$OV$OV$OV$OU$OT$OS$OR$OQ$OP$OO$ON$OM$OL$OK$OJ$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$QI$LI$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#EJ#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#>J#?J#@J#AJ#BJ#CJ#DJ#DJ#DJ#DK#EK#EL#EM#FM#FN#FO#FP#EP#EQ#CS#:U#2^"],[-61,"$Z^$S^$P^$O]$OZ$OX$OX$OX$OX$OX$OX$OX$OX$OX$OX$OW$OV$OU$OT$OS$OR$OQ$OP$OO$ON$OM$OL$OK$OJ$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$QI$LI$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#EJ#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#@J#AJ#BJ#CJ#CK#DK#EK#EL#EM#EN#FN#FO#FP#FQ#EQ#ER#DR#;T#3]"],[-61,"$W[$P[$O[$OY$OW$OW$OW$OW$OW$OW$OW$OW$OW$OW$OW$OV$OU$OT$OS$OR$OQ$OP$OO$ON$OM$OL$OK$OJ$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$OI$LI$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#EJ#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#@J#AJ#BJ#CJ#CK#DK#EK#EL#EM#EN#FN#FO#FP#EP#EQ#ER#ES#>S#5U#.["],[-61,"$T]$Q]$Q]$O]$N]$N]$N]$NZ$NZ$NZ$NZ$NZ$NZ$NZ$NZ$NY$NX$NW$NV$NU$NT$NS$NR$NQ$NP$NO$NN$NM$NL$NK$NK$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$NI$LI$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~#fc#^Z#UR#MJ#EJ#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?K#@K#AK#BK#CK#CL#DL#DM#EM#EN#FN#FO#FP#FQ#EQ#ER#ES#DS#DT#;V#3["],[-62,"$V^$S^$R^$P^$P[$PY$PW$PU$PU$PU$PU$PU$PU$PU$PU$PT$PS$PR$PQ$PP$PO$PN$PN$PN$PN$PN$PN$PN$PN$PN$PN$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$PL$LK$DK$;Q$3Y$+b##~##~##~##~##~##~##~##~##~#fb#^Y#UQ#MJ#EJ#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#?J#@J#AJ#BJ#BJ#CJ#DJ#DK#DL#DM#EM#EN#EO#EP#EQ#ER#ES#DS#DT#;V#3["],[-62,"$Y_$R_$O_$O^$O^$O^$O^$O[$O[$O[$O[$O[$O[$O[$O[$OZ$OY$OX$OW$OV$OU$OT$OS$OR$OQ$OP$OO$ON$OM$OL$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$OK$JK$BK$9S$1[$)d##~##~##~##~##~##~##~##~##~#fb#^Y#UQ#ML#EL#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#AL#BL#BL#BL#CL#DL#DL#DL#DL#EL#EL#EM#EN#EO#EP#EQ#ER#=T#4]"],[-62,"$Z_$S_$R_$P_$N_$M^$M]$MZ$MZ$MZ$MZ$MZ$MZ$MZ$MZ$MY$MX$MW$MV$MU$MT$MS$MR$MQ$MP$MO$MN$MM$ML$MK$MK$MI$MG$ME$MC$MA$MA$MA$MA$MA$MA$MA$MA$MA$MA$MA$MA$MA$MA$MA$EI$=Q$4Y$,b##~##~##~##~##~##~##~##~##~##~#hf#`^#WU#OM#GM#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#@L#AL#BL#BL#CL#CL#DL#DL#DL#DL#EL#EM#EN#EO#EP#EQ#ER#=T#4]"],[-61,"$SZ$PZ$OZ$MZ$MY$MY$MY$MW$MW$MW$MW$MW$MW$MW$MW$MV$MU$MT$MS$MR$MQ$MP$MO$MN$MM$ML$MK$MJ$MI$MH$MH$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$EI$=Q$4Y$,b##~##~##~##~##~##~##~##~##~##~##~#dc#[Z#SR#KJ#CD#=D#=D#=D#=D#=D#=D#=D#=D#=D#=D#=D#=D#=E#=F#=G#=H#=I#>I#>J#?J#@J#AJ#AK#BK#CK#CL#DL#DM#DN#DO#EO#EP#EQ#ER#ES#ET#EU#AU#8W#0]"],[-61,"$SZ$PZ$PZ$NZ$MY$MW$MW$MW$MW$MW$MW$MW$MW$MW$MW$MV$MU$MT$MS$MR$MQ$MP$MO$MN$MM$ML$MK$MJ$MI$MH$MH$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$MF$EI$=Q$4Y$,b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CD#=D#=D#=D#=D#=D#=D#=D#=D#=D#=D#=D#=D#=E#=F#=G#=H#=I#>I#>J#?J#@J#AJ#AK#BK#CK#CL#DL#DM#DN#DO#EO#EP#EQ#ER#DR#DS#DT#CT#:V#2["],[-61,"$TZ$SZ$SZ$QZ$OZ$NZ$NZ$LX$LV$LV$LV$LV$LV$LV$LV$LU$LT$LS$LR$LQ$LP$LO$LN$LM$LL$LK$LJ$LI$LI$LI$LI$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$EI$=Q$4Y$,b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CI#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#;I#;I#=I#>I#>J#?J#@J#AJ#BJ#BK#CK#CL#DL#DM#DN#DO#EO#EP#EQ#DQ#DR#DS#DT#=T#4]"],[-61,"$TZ$SZ$RZ$QZ$QZ$QZ$QZ$OZ$OZ$OZ$OZ$OZ$OZ$OZ$OZ$NZ$MZ$LZ$LY$LX$LW$LV$LU$LT$LS$LR$LQ$LP$LO$LN$LM$LK$LI$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$LG$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CI#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#:I#;I#=I#=I#>I#?I#@I#AI#BI#BI#BI#CI#CI#CI#DI#DJ#DK#EK#EL#DL#DM#DN#=N#4S#/["],[-62,"$Y_$R_$Q_$O_$M_$L_$L_$L]$L]$L]$L]$L]$L]$L]$L]$L[$LZ$LY$LX$LW$LV$LU$LT$LS$LR$LQ$LP$LO$LN$LM$LM$LK$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$LI$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CI#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#?I#@I#AI#BI#BI#CI#CI#CI#CI#CI#DI#DJ#DK#DL#DM#DN#=N#4S#/["],[-62,"$Z_$S_$R_$Q^$Q[$QZ$QZ$QX$QX$QX$QX$QX$QX$QX$QX$QW$QV$QU$QT$QS$QR$QQ$QP$QO$QN$QM$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$QL$LL$DL$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CI#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#>I#?I#@I#AI#AI#BI#CI#CI#CI#CI#CI#DI#DI#DJ#DK#DL#DM#>N#5S#0["],[-62,"$U[$T[$S[$R[$R[$R[$R[$P[$P[$P[$P[$P[$P[$P[$P[$O[$OZ$OY$OX$OW$OV$OU$OT$OS$OR$OQ$OP$OO$ON$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$OM$LM$DM$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CI#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#@I#AI#AI#BI#BJ#BK#CK#CL#CM#DM#DN#DO#DP#DQ#CQ#BQ#BR#9T#1]"],[-62,"$UX$RX$RX$RX$RX$RX$RX$RX$RX$RX$RX$RX$RX$RX$RX$QX$QW$QV$QU$QT$QS$QR$QQ$QP$QP$QP$QP$QP$QP$QP$QP$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$QN$LN$DN$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CI#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#?I#@I#AI#AI#BI#BJ#BK#CK#CL#CM#CN#CO#DO#DP#DQ#CQ#BQ#BR#9T#2Z"],[-63,"$Y_$T_$S_$Q_$P_$P_$P_$P]$P]$P]$P]$P]$P]$P]$P]$P[$PZ$PY$PX$PW$PV$PU$PT$PS$PR$PQ$PP$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$PO$LN$DN$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KI#CI#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#AI#BI#BI#CI#CI#CI#CI#CI#DI#DJ#DK#DL#DM#=S#4["],[-63,"$X^$Q^$P^$O^$O^$O^$O^$M^$M^$M^$M^$M^$M^$M^$M^$L^$L]$L[$LZ$LY$LX$LW$LV$LU$LT$LS$LR$LQ$LP$LO$LN$LL$LJ$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$EI$=Q$4Y$,b##~##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KM#CM#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#AM#AM#BM#CM#CM#CM#CM#CN#CO#DO#DP#DQ#EQ#=S#4["],[-63,"$W^$T^$S^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$P^$O^$N^$M^$L^$K^$K]$K[$KZ$KY$KX$KW$KV$KU$KT$KT$KR$KP$KN$KL$KJ$KH$KF$KD$KD$KD$KD$KD$KD$KD$KD$KD$KD$KD$KD$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~##~##~#bb#YY#QQ#II#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AA#AB#AC#AD#AE#AF#AG#AH#AI#AJ#BJ#BK#BL#BM#CM#CN#CO#CP#CQ#BQ#BR#AR#8T#0]"],[-63,"$R[$O[$O[$N[$N[$N[$N[$L[$L[$L[$L[$L[$L[$L[$L[$LZ$LY$LX$LW$LV$LU$LT$LS$LR$LQ$LP$LO$LN$LM$LL$LL$LJ$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$LH$DI$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~##~#db#[Y#SQ#KM#CM#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#@M#AM#AM#BM#BM#BM#BM#BM#CM#CN#CO#BO#BP#BQ#BR#9T#1]"],[-64,"$W_$T_$S_$Q_$O_$M_$L^$L^$L^$L^$L^$L^$L^$L^$L^$L]$L[$LZ$LY$LX$LW$LV$LU$LT$LS$LR$LQ$LP$LO$LN$LN$LL$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$LJ$DJ$;Q$3Y$+b##~##~##~##~##~##~##~##~##~##~##~##~##~#cb#ZY#RQ#JI#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BB#BC#BD#BE#BF#BG#BH#BI#BJ#BK#BL#BL#BM#CM#CN#CO#CP#CQ#CR#=S#4["],[-64,"$V^$U^$T^$S^$S^$S^$S^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$Q^$P^$O^$N^$M^$L^$L]$L[$LZ$LY$LX$LW$LV$LU$LT$LS$LS$LQ$LO$LM$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$EL$=P$4X$,a##~##~##~##~##~##~##~##~##~##~##~##~##~#cb#ZY#RQ#JI#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BD#BE#BF#BG#BH#BI#BJ#BK#BL#BM#CM#CN#CO#CP#BP#BQ#BR#AR#AS#8U#0Z"],[-64,"$U_$T_$S_$R_$R_$R_$R_$P_$P_$P_$P_$P_$P_$P_$P_$O_$N_$M_$M^$M]$M[$MZ$MY$MX$MW$MV$MU$MT$MS$MR$MQ$MO$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$MM$EM$=P$4X$,a##~##~##~##~##~##~##~##~##~##~##~##~##~#cb#ZY#RQ#JI#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BD#BE#BF#BG#BH#BI#BJ#BK#BL#BM#BN#BO#BP#BQ#BR#AR#AS#8U#0Z"],[-64,"$U_$R_$R_$Q_$Q_$Q_$Q_$O_$O_$O_$O_$O_$O_$O_$O_$N_$M_$M^$M]$M[$MZ$MY$MX$MW$MV$MU$MT$MS$MR$MQ$MQ$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$MO$EO$=P$4X$,a##~##~##~##~##~##~##~##~##~##~##~##~##~#cb#ZY#RQ#JI#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BH#BI#BJ#BK#BL#BM#BN#BO#BP#BQ#BR#BS#9U#1Z"],[-65,"$Y_$X_$W_$U_$T_$T_$T_$R_$R_$R_$R_$R_$R_$R_$R_$R^$R]$R[$RZ$RY$RX$RW$RV$RU$RT$RS$RR$RQ$RQ$RQ$RQ$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$RO$LO$DO$=P$4X$,a##~##~##~##~##~##~##~##~##~##~##~##~##~#cb#ZY#RQ#JI#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BG#BH#BI#BJ#BK#BL#BM#BN#BO#BP#BQ#BR#BS#BT#BU#>U#5Z"],[-64,"$X_$W_$V_$U_$U_$U_$U_$S_$S_$S_$S_$S_$S_$S_$S_$R_$Q_$P_$O_$N_$N^$N]$N[$NZ$NY$NX$NW$NV$NU$NT$NT$NR$NP$NN$NL$NJ$NH$NF$ND$NB$N@$N@$N@$N@$N@$N@$N@$N@$N@$N@$FH$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~#bb#ZY#RQ#JI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BJ#BK#BL#BM#BN#BO#BP#BQ#BR#BS#BT#BU#BV#BW#AW#9W#1]"],[-64,"$X[##~##~$V^$U^$U^$U^$U^$S^$S^$S^$S^$S^$S^$S^$S^$R^$Q^$P^$O^$N^$M^$L^$L]$L[$LZ$LY$LX$LW$LW$LW$LW$LU$LS$LQ$LO$LM$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$LK$FK$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~#cb#ZY#RQ#JI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BI#BJ#BK#BL#BM#BN#BO#BP#BQ#BR#AR#AS#AT#AU#9U#1Z"],[-64,"$X^##~##~$T`$R`$Q`$Q`$Q`$O`$O`$O`$O`$O`$O`$O`$O`$N`$M`$M_$M^$M]$M[$MZ$MY$MX$MW$MV$MU$MT$MT$MT$MT$MR$MP$MN$ML$ML$ML$ML$ML$ML$ML$ML$ML$ML$ML$ML$ML$ML$ML$FL$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AM#AN#BN#BO#BP#BQ#BR#BS#BT#BU#BV#=X#4Z"],[-64,"$X_##~##~$T`$R`$R`$R`$R`$R`$R`$R`$R`$R`##~##~$Ob$Ob$Ob##~##~$Nb$Na$N`$N_$N^$N]$N[$NZ$NY$NX$NW$NV$NU$NU$NS$NQ$NO$NM$NM$NM$NM$NM$NM$NM$NM$NM$NM$NM$NM$NM$FM$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AQ#AR#BR#BS#CS#DS#ES#FS#>U#5Z"],[-65,"$Y_##~##~##~$U`$T`$T`$T`$T`$T`$T`$T`##~##~##~##~$Pb$Pb##~##~##~$N_$N^$N]$N[$NZ$NY$NX$NW$NV$NU$NT$NS$NR$NQ$NP$NO$NO$NO$NO$NO$NO$NO$NO$NO$NO$NO$NO$NO$NO$NO$FO$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#aa#XX#PP#HH#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@@#@A#@B#@C#@D#@E#@F#@G#@H#@I#@J#@K#@L#@M#AM#AN#AO#AP#AQ#AR#AS#AT#@T#@U#@V#7X#0["],[-61,"$V`$U`$U`##~##~##~##~$Ta##~##~##~##~$Qb##~##~##~##~$Lc$Lc##~##~$L`$L`$L`$L`$L_$L^$L]$L[$LZ$LY$LX$LW$LV$LU$LT$LS$LR$LQ$LP$LP$LP$LP$LP$LP$LP$MO$EO$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#aa#XX#PP#HH#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AC#AD#AE#AF#AG#AH#AI#AJ#AK#AL#AM#AN#AO#AP#AQ#AR#AS#AT#AU#AV#AW#AX#:Y#2["],[-61,"$V`$U`$U`##~##~##~$Ta##~##~##~##~##~$Qb##~##~##~##~$Nc$Lc##~##~##~##~$Ja$J_$J_$J_$J^$J]$J[$JZ$JY$JX$JW$JV$JU$JT$JS$JR$JQ$JP$JO$JO$LO$LO$LO$LO$EP$=P$4X$,a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#aa#XX#PP#HH#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#BC#AC#AC#AD#AE#AF#AG#AH#AI#AJ#AK#AL#AM#AN#AO#AP#AQ#AR#AS#AT#@T#@U#@V#>X#5Z"],[-59,"$V`##~##~##~##~##~##~##~##~$Qb##~##~##~##~##~$Mc##~##~##~##~##~$Id##~##~##~$Ga$G]$GX$GT$GT$GT$GT$GS$GR$GQ$GP$GO$HO$IO$JO$KO$KO$LO$LO$LO$DO$;R$3X$+a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IH#BD#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AG#AI#AJ#AK#AL#AM#AN#AO#AP#AQ#AR#AS#AT#AU#@U#@V#?V#?W#6Y"],[-60,"$V`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~$Id##~##~##~##~$Ga$G_$G]$GX$GT$GP$GL$GJ$GJ$GJ$GJ$GI$GI$HI$II$JI$JI$JI$KI$FI$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IH#BD#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AE#AG#AH#AI#AJ#AK#AL#AM#AN#AO#AP#AQ#AR#8T#0Y"],[-34,"$Gb$G_$G^$G[$GY$GX$GX$GT$GP$GN$GN$GN$GN$HM$IL$JL$JK$JJ$KJ$EI$=Q$4Y$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AJ#AL#AN#AP#AQ#AR#AS#AT#AU#AV#AW#=W#4Y"],[-34,"$F^$FZ$FY$FW$FU$FT$FT$FP$FL$FL$FL$FL$FL$GK$JJ$JJ$JJ$JJ$JJ$FJ$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AH#AJ#AK#AL#AM#AN#AO#AP#AQ#=Q#4Y"],[-35,"$Gd$Gc$Gc$Ga$G_$G]$G[$GW$GS$GO$GO$GO$GO$GO$IO$JO$JN$JM$JM$JM$EM$=P$4X$,a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AJ#AL#AM#AN#AO#AP#AQ#AR#AS#AT#:U#2Z"],[-35,"$Gd$Gc$Gc$Ga$G_$G]$G[$GW$GS$GO$GO$GO$GO$GO$IO$JO$JN$JN$JN$JN$FN$>P$5X$-a##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QR#IO#AO#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@O#@P#@Q#@R#@S#@T#@U#@V#@W#@X#8X#1["],[-35,"$Gd$Gc$Gb$G`$G^$G[$GZ$GV$GR$GN$GJ$GF$GF$GF$HE$HD$ID$JD$KD$HG$@O$7W$/`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QR#IO#AO#@O#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@R#@R#@S#@T#@U#@V#@W#@X#8X#1["],[-35,"$G]$GY$GX$GV$GT$GS$GS$GO$GK$GG$GE$GE$GE$GE$GE$HE$IE$IE$LE$GG$?O$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QR#IO#AO#AO#AO#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@P#@Q#@R#@S#@T#@U#@V#7X#1Y"],[-36,"$Gc$G`$G_$G]$GZ$GX$GW$GS$GO$GM$GM$GM$GM$GM$GM$HM$IM$JM$JL$NL$GK$?O$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IP#AP#AP#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?P#?Q#?R#?S#?T#?U#?V#;W#3Y"],[-35,"$Fc$F`$F_$F]$FZ$FY$FY$FU$FS$FS$FS$FS$FS$IR$IR$JR$JQ$KQ$MK$GK$?Q$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#ba#YX#QP#IP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AP#AQ#AR#AS#AT#AU#AV#=V#=W#4Y"],[-35,"$Fb$F_$F^$F[$FY$FX$FX$FT$FP$FN$FN$FN$FN$GM$HM$IM$IL$JL$KL$GL$?O$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#aa#XX#PP#HI#@I#@I#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@J#@L#@N#@P#@P#@Q#@R#@S#@T#@U#@V#7X#1Y"],[-35,"$Fb$F_$F_$F]$FZ$FY$FY$FU$FQ$FO$FO$FO$FO$GO$IO$IN$IM$IM$IM$GM$?O$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#aa#XX#PP#HI#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@I#@K#@M#@O#@O#@P#@Q#@R#@S#@T#@U#:W#2Y"],[-35,"$Fb$F_$F^$F[$FY$FX$FX$FT$FR$FR$FR$FR$FR$HR$IQ$JQ$JQ$JQ$JQ$GQ$?Q$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#aa#XX#PP#HJ#@J#?J#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?K#?M#?O#?Q#?Q#?R#?S#?T#?U#>U#>V#;X#3Z"],[-35,"$Eb$E_$E_$E]$EZ$EX$EW$ES$ES$ES$ES$FR$FR$GQ$IQ$JQ$JQ$JQ$JQ$GQ$?Q$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GO#?O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>P#>Q#>R#>S#>T#>U#>V#>W#5Y"],[-35,"$Ed$Ea$Ea$E_$E]$EZ$EY$EU$EQ$EQ$EQ$EQ$GQ$GQ$JP$KP$LP$MP$HM$@O$7W$/`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GO#?O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>P#>Q#>R#>S#>T#>U#>V#>W#9W#1Y"],[-35,"$Ed$Ea$E`$E^$E[$EY$EX$ET$EP$EN$EN$EN$GN$GN$HN$IN$JN$KN$HN$@O$7W$/`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GO#?O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>O#>Q#>R#>S#>T#>U#=U#=V#;V#;W#3Y"],[-35,"$Eb$E_$E^$E[$EY$EW$EV$ER$ER$ER$ER$FQ$GP$GP$IP$JP$JO$JN$HN$@Q$7W$/`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OP#GP#?P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>Q#>R#>S#>T#>U#>V#5X"],[-34,"$D`$D]$D[$DY$DW$DV$DV$DR$DP$DP$EO$GO$GO$HN$HN$IN$IN$HN$@Q$7W$/`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OP#GP#?P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>P#>R#>T#>V#>W#>X#>Y#>Z#>[#>]#>^#9^#2^"],[-34,"$Fc$F`$F`$F^$F[$FY$FX$FT$FP$FN$FN$FN$HN$HN$HN$IN$JN$GO$?O$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OQ#GQ#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#?Q#>Q#=Q#=Q#=Q#=R#=S#=T#9X"],[-35,"$Dd$Da$Da$D_$D]$DZ$DY$DU$DQ$DO$DO$EN$EN$HN$HN$HN$HN$HN$GN$?Q$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GG#?D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>D#>F#>H#>J#>L#>N#>O#>P#=P#=Q#;Q#;R#;S#;W#3Y"],[-35,"$Dc$D`$D`$D^$D[$DZ$DZ$DV$DV$EU$EU$FT$GS$IS$IS$IS$IS$IS$GS$?S$6W$.`##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GG#AE#@E#?E#?E#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>F#>H#>J#>K#>L#>M#>N#>O#>P#>Q#>R#6X"],[-35,"$Da$D`$D_$D]$DZ$DY$DY$DU$DS$DS$ER$ER$GR$HQ$IP$IO$IN$IN$AN$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GK#?K#?K#?K#?K#?K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=K#=M#=O#=Q#=S#=U#=W#=X#=Y#=Z#;Z#;[#;]#:]#9]"],[-35,"$Da$D^$D^$D[$DY$DW$DV$DT$DT$DT$ES$GS$GS$HR$IR$IQ$IQ$IQ$AQ$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GO#?O#>O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=P#;P#;Q#;R#;S#;T#:T#:X#3X"],[-35,"$Ca$C^$C^$C[$CY$CX$CX$CT$CR$CR$ER$FQ$GQ$GQ$IQ$IQ$IQ$IQ$AQ$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OO#GO#?O#>O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=O#=Q#=Q#=R#=S#=T#=U#9V#9W#9X"],[-35,"$Cc$Cb$Ca$C_$C]$CZ$CY$CU$CS$CS$DR$FR$GQ$GQ$IQ$IQ$IQ$IQ$AQ$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OQ#GN#DN#DN#DN#DN#DN#DN#DN#DP#DR#DT#DV#DX#DZ#D]#D_#Da#Dc#Ed##~##~#B`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#@`#?`#>`#=`#;`#;_#;^#8]"],[-34,"$F`$F_$F_$F]$FZ$FY$FY$FU$FS$FS$FS$HS$HS$HS$IR$IR$IR$AR$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OQ#GN#DN#DN#DN#DN#DN#DO#DO#DO#DQ#DS#DU#DW#DY#D[#D^#D`#Db#Dd##~##~#Fc#Dc#Bc#Ab#@a#@a#@a#@a#@a#@a#@a#>a#>a#>a#>a#>a#>a#>a#>a#>`#>_#>^#>]#>]#6]"],[-35,"$Ca$C^$C^$C[$CY$CW$CV$CT$CT$DS$DS$FS$HS$HS$HS$IS$IS$IS$AS$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OP#GP#CP#CP#CQ#CR#CS#CS#CS#CS#CS#CS#CS#CU#CW#CY#C[#C^#C`#Cb##~##~#Ed#Dd##~##~#Ba#@a#>a#>a#>a#>a#>a#>a#>a#>a#>a#>a#>a#>a#>a#=a#=`#=_#=_#=_#4_"],[-35,"$Ca$C^$C]$CZ$CX$CW$CW$CS$CO$CO$EO$EO$GO$GO$GO$GO$HO$@O$7V$/_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OQ#GQ#BQ#BQ#BQ#BQ#BQ#BR#BR#BR#BT#BV#BX#BZ#B]#B_#Ba#Bc#Cd#Ed##~##~##~#Ed##~##~##~#Bc#Ab#?b#>a#=`#;_#;]#;]#;]#;]#;]#;]#;]#;]#;]#;]#9]#9[#9[#8["],[-35,"$Ba$B^$B]$BZ$BX$BW$BW$BS$CP$CP$EP$EP$GP$GP$GP$GO$GO$@P$7V$/_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#``#WW#OQ#GQ#DQ#DQ#DQ#DQ#DQ#DR#DR#DR#DR#DR#DT#DV#DX#DZ#D]#D_#Da#Dc##~##~##~##~##~##~##~#Bd#Ac#?c#?a#>`#=_#=_#=_#=_#=_#=_#=_#=_#:_#:_#:_#9_#9_#9_#8_#4_"],[-35,"$Ba$B^$B]$BZ$BY$BY$BY$BW$CV$EV$FU$FU$GT$HS$HS$HS$IS$AS$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MN#EN#EN#EN#EN#EN#EO#EP#EP#EP#EP#EP#ER#ET#EV#EX#EZ#E]#E_#Ea##~##~##~##~##~##~##~#Bc##~##~#?a#=a#=_#=_#=_#=_#=_#=_#=_#=_#=_#=_#=_#=_#=_#=_#4_"],[-35,"$Ba$B^$B]$BZ$BY$BY$BY$BW$CV$EV$FU$FU$GT$HS$HS$HS$HS$@S$7V$/_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MQ#EQ#EQ#EQ#EQ#ER#ES#ET#ET#ET#ET#ET#ET#ET#EV#EX#EZ#E]#E_#Ea##~##~##~##~##~##~##~#Ac##~##~##~#>b#=a#:a#:_#:]#:]#:]#:]#:]#:]#:]#:]#:]#8]#8]#8]"],[-36,"$Cc$Cb$Ca$C_$C]$C[$C[$CW$CU$CU$EU$FT$FT$GS$HS$HS$HS$HS$@S$7V$/_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MQ#EQ#EQ#EQ#EQ#EQ#ER#ER#ER#ER#ER#ER#ET#EV#EX#EZ#E]#E_#Ea#Ec##~##~##~##~##~##~##~##~#Ac##~##~##~#;_#;_#;_#;_#;_#;_#;_#9_#9_#9_#9_#9_#8^#7]#7]"],[-35,"$B`$B]$B]$BZ$BY$BY$BY$BW$CV$DU$ET$GT$GT$GT$HS$HS$HS$@S$7V$/_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MQ#EQ#EQ#EQ#EQ#EQ#EQ#ER#ER#ER#ER#ER#ER#ET#EV#EX#EZ#E]#E_#Ea##~##~##~##~##~##~##~##~##~##~##~##~#9_#9_#9_#9_#9_#9_#9_#9_#9_#9_#9_#9_#9_#9_#9_#4_"],[-35,"$Aa$A`$A_$A]$AZ$AX$AW$BT$CQ$CM$DJ$FH$FH$FH$GG$HG$AN$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MQ#EQ#EQ#EQ#EQ#EQ#ER#ES#ET#ET#ET#EV#EX#EZ#E]#E_#Ea#Ec#Gc##~##~##~##~##~##~##~##~##~##~##~##~##~##~#=b##~##~##~#9]#9]#9]#9]#9]#9]#9]#7]#7]#7]#5]"],[-36,"$Bb$B_$B_$B]$BZ$BY$BY$BU$BU$DU$DU$DU$GT$GT$GT$GS$GR$AR$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MR#ER#ER#ER#ER#ES#ET#EU#EU#EU#EU#EU#EU#EW#EY#E[#E^#E`#Eb##~##~##~##~##~##~##~##~##~##~##~##~##~##~#=b##~##~##~#:`#:^#:^#:^#:^#:^#7^#7^#7^#7^#7^"],[-36,"$Bc$Bb$Ba$B_$B]$B[$B[$BW$BS$CP$DO$DO$FO$FO$GN$HN$CM$:U$2^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MS#ES#ES#ES#ES#ES#ET#EU#EV#EV#EV#EV#EV#EX#EZ#E]#E_#Ea#Ec#Fd##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#9_#9_#9_#9_#9_#9_#9_#9_#9_#9_#4_"],[-35,"$Aa$A^$A^$A[$AY$AW$AV$AR$CR$DQ$DQ$EP$FO$FO$GO$BN$:U$2^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#__#VX#NR#FR#DR#DR#DR#DR#DR#DS#DT#DU#DU#DW#DY#D[#D^#D`#Db#Dd#Fd##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#9a#8`#8^#8^#8^#8^#8^#8^#8^#8^"],[-35,"$Ac$A`$A_$A]$AZ$AZ$BZ$BV$CS$DR$EQ$EQ$FP$FP$GO$@O$7U$/^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MN#EL#EL#EL#EL#EM#EN#EO#EP#EQ#ES#EU#EW#EY#E[#E^#E`#Eb##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#8a#8_#6_#6_#6_#6_#6_#4_"],[-35,"$@`$@]$@[$@Y$@W$@W$AW$AS$CS$DR$EQ$EQ$EQ$FP$FP$AO$8U$0^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MO#EO#EO#EP#EQ#ER#ES#ET#EU#EV#EV#EX#EZ#E]#E_#Ea#Ec#Fd##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#8`#8`#9`##~##~#5]#4^"],[-34,"$Ea$E^$E]$EZ$EX$EW$EW$ES$EO$EO$EO$EO$EO$EO$>O$5U$-^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MP#EP#EP#EQ#ER#ES#ET#EU#EV#EW#EX#EX#EZ#E]#E_#Ea#Ec##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#8`#8`#8`##~##~#5_"],[-35,"$@b$@_$@^$@[$A[$C[$C[$CW$CS$DP$EO$EO$EO$EO$EO$=O$4U$,^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MP#FP#FP#FP#FP#FQ#FR#FS#FT#FU#FW#FY#F[#F^#F`#Fb#Fd#Hd##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#8`##~##~##~##~#5_"],[-35,"$@_$@[$@Z$@X$@V$@T$AT$BQ$CP$CP$EP$EP$EP$GP$CP$:U$2^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MS#ES#ES#ES#ES#ES#ES#ES#ET#EU#EV#EX#EZ#E]#E_#Ea#Ec#Fd##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#4_"],[-35,"$@c$@`$@_$@]$@Z$@Y$BY$BU$CR$CR$ER$ER$ER$HQ$BP$9V$1_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MS#ES#ES#ES#ET#EU#EV#EW#EX#EY#EZ#E]#E_#Ea#Ec#Fd#Hd#Jd"],[-35,"$@_$@[$@[$@Y$@W$@V$@V$BT$CS$DR$DR$EQ$EQ$FQ$BQ$9W$1^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#UV#MS#FS#FS#FS#FS#FS#FS#FT#FU#FV#FW#FY#F[#F^#F`#Fb#Fd#Hd"],[-35,"$?a$?^$?]$@[$@Y$@Y$AY$CW$CU$DT$DT$ES$ES$FR$?R$6U$.^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LO#HO#HO#HO#HO#HP#HQ#HR#HS#HT#HU#HW#HY#H[#I]#K]"],[-35,"$?_$?[$?Z$?X$?V$?U$AU$AU$DT$DT$DT$DT$ES$ES$BS$9U$1^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LO#HO#HO#HO#HO#HP#HQ#HR#HS#HT#HU#HU#HW#HY#H[#H^"],[-35,"$?_$?[$?[$?Y$@X$@V$AV$AT$DS$DS$DS$DS$DS$DS$AS$8V$0_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LO#HO#HO#HO#HP#HQ#HR#HS#HT#HU#HV#HX#HZ#H]#H_#Ha"],[-35,"$?_$?[$?Z$?X$?W$AW$AW$BT$DT$DT$DT$DT$FT$CT$:U$2^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#^_#VW#PO#HO#HO#HO#HO#HP#HQ#HR#HS#HT#HU#HV#HX#HZ#H]#H_"],[-35,"$?a$?^$?]$?Z$?X$AX$AW$BT$BT$DT$DT$DT$DT$DT$;T$3]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LP#HP#HP#HP#HP#HP#HP#HP#HP#HQ#HR#HS#HU#HW#HY#H["],[-36,"$?`$?]$?]$?Z$?X$?V$@V$AU$BT$BT$DT$DT$DT$ET$CT$:T$2]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LR#GR#GR#GR#GR#GR#GR#GR#GS#GT#GU#GU#GW#GY#G[#G^#G`"],[-36,"$?`$?]$?]$?Z$?X$?W$?W$BV$BV$CU$CU$DT$DT$DT$CT$:T$2]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TW#MS#GR#GR#GR#GR#GS#GT#GU#GV#GW#GX#GX#GZ#G]#G_#Ga#Gc"],[-36,"$?_$?^$?]$?Z$?X$?V$@V$BV$BV$DV$DV$DV$EV$EV$CV$:V$2]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LQ#GQ#GQ#GQ#GQ#GQ#GR#GS#GT#GU#GV#GX#GZ#G]#G_#Ga"],[-36,"$?_$?[$?[$?Y$?W$?U$@U$@U$CU$CU$CU$CU$CU$CU$:U$2]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TW#LQ#GS#GT#GU#GV#GW#GX#GY#GZ#G[#G]#G^#G^#G`#Gb#Hc"],[-36,"$>`$>]$>[$>Y$>X$?X$@X$AU$CU$CU$CU$CU$CU$CU$:U$2]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LR#HR#HR#HR#HR#HR#HR#HR#HR#HS#HT#HU#HW#HY#H[#H^"],[-36,"$>`$>]$>]$>Z$>Z$@Z$AZ$AX$BW$DW$DW$DW$DW$DW$;W$3]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LR#HR#HR#HS#HT#HU#HV#HW#HX#HY#HZ#H[#H[#H^#H`#Hb"],[-35,"$=Z$=W$=V$=T$?T$@S$@R$AO$AM$BL$FL$?L$6T$/]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LS#IS#IS#IS#IT#IU#IV#IW#IX#IY#IZ#I[#I]#I^#I^#I`"],[-35,"$=`$=]$>]$>Z$?Y$AY$BY$BU$BQ$BQ$BQ$EQ$=T$4]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#]^#TU#LS#IS#IS#IS#IS#IS#IT#IU#IV#IW#IX#IY#IZ#I[#I^"],[-35,"$=b$?a$@a$@_$@]$B]$B[$BW$BS$BQ$BQ$DQ$;U$3]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RT#JL#JM#JN#JO#JP#JQ#JR#JS#JT#JU#JV#JW#JX#J]"],[-35,"$=^$=V$=V$=T$>T$?T$AT$AT$AT$AT$AT$;T$3[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RT#JT#JT#JT#JT#JT#JT#JU#JV#JW#JX#JY#JZ#J[#J]"],[-35,"$=Z$=W$=V$>U$>T$?T$@T$AT$AT$AT$AT$9T$1[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#[]#ST#KT#HU#HV#HW#HX#HY#HZ#H[#H]#H^#H_#H`#Ha#Hb"],[-35,"$;[$;X$;X$>X$?W$@W$@W$AT$AT$AT$AT$9T$4[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#[]#ST#KT#IT#IU#IV#IW#IX#IY#IZ#I[#I]#I^#I_#I`#Ia"],[-35,"$;[$;Z$=Z$?Z$?Y$@Y$AY$AU$AU$AU$AU$=U$4]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#[]#ST#KT#IT#IU#IV#IW#IX#IY#IZ#I[#I]#I^#I_#I`#Nc"],[-35,"$;`$;]$=]$>[$@[$A[$A[$AW$AU$DT$;T$3[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#[]#SU#KU#IT#IT#IT#IU#IV#IW#IX#IY#IZ#I[#I]#I^"],[-35,"$;]$;[$=[$>Z$?Z$AZ$AZ$AV$AT$AT$;T$3[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RT#JN#JO#JP#JQ#JR#JS#JT#JU#JV#JW#JX#J]"],[-35,"$;Y$;X$;W$=W$>W$@W$@W$@W$@W$@W$:W$2[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RT#JQ#JR#JS#JT#JU#JV#JW#JX#JY#JZ#J[#J]#Mb"],[-36,"$;a$;^$;^$=]$>[$?Z$?X$@W$@W$@W$@W$8W$0[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RT#KR#KR#KS#KT#KU#KV#KW#KX#KY#KZ#K[#K]#K^"],[-36,"$;a$;^$;^$=]$?]$?]$@]$AY$AY$AY$AY$>Y$5[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RU#JU#JV#JW#JX#JY#JZ#J[#J]#J^#J_#J`#Ja#Jb"],[-36,"$;a$;a$=a$>`$@`$@^$@]$@X$@V$DV$=V$4[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RW#JW#JW#JW#JW#JX#JY#JZ#J[#J]#J^#J_#J`#Ja"],[-36,"$;^$;Z$;Z$;X$=X$?X$?X$?V$?V$?V$>V$5[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#RW#JW#JX#JY#JZ#J[#J]#J^#J_#J`#Ja#Jb#Kb#Lb"],[-36,"$:`$;^$;]$;Z$=Z$?Z$?Z$?X$?X$?X$>W$5[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Y[#QT#MT#MT#MT#MT#MT#MT#MU#MV#MW#MX#MY#MZ"],[-35,"$:[$;[$;Z$=Z$?Z$?Z$?Z$?Z$?Z$9Z$1]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#X[#PU#MU#MU#MU#MU#MU#MV#MW#MX#MY#MZ#M[#M]"],[-35,"$9^$;]$;[$=Z$=Z$?Z$?Z$CZ$>Z$5Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#X[#QU#MU#MU#MU#MU#MU#MV#MW#MX#MY#MZ#M[#M]"],[-35,"$9`$:`$>`$>^$>[$>Z$?Z$?Z$?Z$6Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Y[#QS#IS#IW#IX#IY#IZ#I[#I]#I^#I_#Nb"],[-36,"$:`$:]$:]$=]$=Z$=Z$=Z$?Z$?Z$?Z$6Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Y[#RT#JT#JT#JU#JV#JW#JX#JY#JZ#J[#J]"],[-36,"$9_$9[$:[$;Z$=Y$=X$=X$>X$9X$1]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#X[#RT#MT#MT#MT#MU#MV#MW#MX#MY#MZ#M["],[-35,"$:Z$:Y$;Y$=X$=W$=W$=W$4Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#X[#PW#NW#NW#NW#NW#MW#MW#MX#MY#MZ#M["],[-35,"$:`$;^$;^$;[$=Z$=X$=W$4Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#X[#QX#MX#MX#MX#MX#MX#MY#MZ#M[#M]#M^"],[-35,"$8_$;_$;^$;[$;Y$=X$=W$4Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z^#SX#MY#MY#MY#MY#MZ#M[#M]#M^#M_#Rb"],[-36,"$9^$9]$;]$;Z$;X$;W$;W$;W$3Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#X[#PY#MY#MY#MY#MZ#M[#M]#M^#M_#M`#Ma"],[-36,"$9`$9_$:_$;^$;]$;]$>]$5Z##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#WZ#OU#MU#MU#MY#M^#M_#M`#Ma#Na#Oa"],[-36,"$8^$8]$:[$;[$;[$;[$=[$4[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#WZ#OZ#OZ#OZ#OZ#OZ#OZ#O[#O]#O^#O_"],[-36,"$8^$9^$9]$9]$;]$;]$;]$3]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#WZ#OZ#OZ#OZ#OZ#OZ#OZ#O[#O]#O^#O_"],[-36,"$8`$9^$9]$9]$:]$;]$;]$4]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#WZ#OZ#OZ#OZ#OZ#OZ#OZ#OZ#O[#O]#O^"],[-36,"$8_$9]$9]$9Z$9Y$;Y$6Y##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#XZ#PZ#OZ#OZ#OZ#OZ#O_#O_#O`#Oa#Pa"],[-36,"$8^$8]$9]$9]$9]$;]$3]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#XZ#QZ#OZ#OZ#OZ#OZ#OZ#O[#O]#O^#O_"],[-36,"$7`$7_$9^$9^$9^$:^$2^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#YZ#QW#QW#QW#QW#QW#QX#QY#QZ"],[-36,"$7_$7^$7^$9^$9^$9^$1^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#YZ#QW#QW#QW#QW#QY#Q^#Q^#Q_"],[-36,"$7_$7^$7^$8^$9^$9^$1^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#YZ#QW#QW#QW#QW#QW#QY#QZ#Q["],[-35,"$8[$8Z$8Y##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#YZ#QW#QW#QW#QW#QW#QY#Q^#Ra"],[-35,"$7_$7^$7]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#XY#RX#RX#RX#RX#RX#RX#R]#Ra"],[-35,"$6]$7]$7]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Y]#S]#R^#R^#R^#R^#R^#R`"],[-35,"$6[$7[##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#XZ#QZ#Q[#Q^#Q^#Q^#Q`"],[-35,"$5]$6]##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Y[#Q[#Q[#Q[#Q[#Q`#U`"],[-36,"$5^$5^$5^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Y]#R]#R]#R]#R]#R]#R]#S`"],[-36,"$5_$5^$5^##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z]#T]#T]#T]#T]#T]#T]#T_"],[-36,"$4_$3_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#Z^#T^#T^#T^#T^#T^#T^#T^"],[-36,"$4_$3_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#WY#PY#PZ#P]#P]#Q`#U`"],[-36,"$4_##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~##~#XZ#PZ#P[#P^#P`#T`"],[20,"#Z]#R]#R]#R]#R_#S`"],[22,"#V[#V]#V^#V`"],[22,"#V[#V[#V]#V]#V_"],[22,"#V]#V]#V^#V`"],[22,"#Y_#U_#U`"],[23,"#V[#V]"],[23,"#W]#W]"],[23,"#W[#X["],[23,"#X_#X_#X_"],[24,"#Y_#X_"],[24,"#Y_#X_"],[24,"#Y_"],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""],[0,""]]},"motor":[{"v":"5","plan":"4","days":82,"total":125,"off":88.19583333333334,"loss":1.1497241088760968,"design":false},{"v":"6.25","plan":"5","days":105,"total":125,"off":125.11694444444444,"loss":1.6305362853249519,"design":false},{"v":"7.5","plan":"6","days":114,"total":125,"off":135.5177777777778,"loss":1.7706871111261706,"design":false},{"v":"8.75","plan":"7","days":123,"total":125,"off":146.26000000000002,"loss":1.9111929498102518,"design":false},{"v":"10","plan":"8","days":125,"total":125,"off":143.00972222222217,"loss":1.871198232295505,"design":true},{"v":"12.5","plan":"10","days":125,"total":125,"off":133.81611111111116,"loss":1.7544373051806226,"design":false},{"v":"15","plan":"12","days":125,"total":125,"off":128.00166666666667,"loss":1.679784870654229,"design":false},{"v":"20","plan":"16","days":125,"total":125,"off":119.34666666666665,"loss":1.569314387843962,"design":false}],"axes":[{"az":"10","el":"10","days":125,"total":125,"off":143.00972222222217,"loss":1.871198232295505,"design":true},{"az":"10","el":"5","days":125,"total":125,"off":151.25388888888887,"loss":1.980039484749342,"design":false},{"az":"10","el":"3.75","days":125,"total":125,"off":156.1338888888889,"loss":2.044080861581669,"design":false},{"az":"10","el":"2.5","days":125,"total":125,"off":166.8422222222222,"loss":2.1821131216511436,"design":false},{"az":"10","el":"1.25","days":82,"total":125,"off":null,"loss":null,"design":false},{"az":"8.75","el":"10","days":123,"total":125,"off":null,"loss":null,"design":false},{"az":"7.5","el":"10","days":114,"total":125,"off":null,"loss":null,"design":false},{"az":"6.25","el":"10","days":105,"total":125,"off":null,"loss":null,"design":false}],"routes":[{"season":"2025/26","sun":"project sun tables","A":{"days":125,"off":143.45805555555555,"loss":1.8772503650287846,"fail":0},"B":{"days":125,"off":143.00972222222222,"loss":1.8711982322955059,"fail":0}},{"season":"2026/27","sun":"SPA algorithm (pvlib)","A":{"days":125,"off":143.02194444444447,"loss":1.869746051407476,"fail":0},"B":{"days":125,"off":143.13583333333335,"loss":1.8716063112439454,"fail":0}},{"season":"2027/28","sun":"SPA algorithm (pvlib)","A":{"days":124,"off":142.89972222222224,"loss":1.867556634469396,"fail":0},"B":{"days":124,"off":143.09416666666667,"loss":1.8702590725301849,"fail":0}},{"season":"2028/29","sun":"SPA algorithm (pvlib)","A":{"days":125,"off":143.01166666666668,"loss":1.8692844189672977,"fail":0},"B":{"days":125,"off":143.12249999999997,"loss":1.8703516860811398,"fail":0}},{"season":"2029/30","sun":"SPA algorithm (pvlib)","A":{"days":125,"off":143.02777777777777,"loss":1.8709478017948076,"fail":0},"B":{"days":125,"off":143.64555555555555,"loss":1.878833248655088,"fail":0}}],"pitch":[[1.7,64.49,115],[1.71,60.59,113],[1.72,57.12,111],[1.73,53.69,109],[1.74,50.64,107],[1.75,47.84,105],[1.76,45.26,103],[1.77,42.71,101],[1.78,40.31,99],[1.79,38.02,97],[1.8,35.85,95],[1.81,33.85,95],[1.82,32.01,93],[1.83,30.26,91],[1.84,28.53,90],[1.85,26.88,89],[1.86,25.28,87],[1.87,23.76,86],[1.88,22.32,85],[1.89,21.04,83],[1.9,19.78,83],[1.91,18.54,81],[1.92,17.32,81],[1.93,16.2,79],[1.94,15.08,79],[1.95,14.0,77],[1.96,13.01,77],[1.97,12.07,75],[1.98,11.19,75],[1.99,10.3,73],[2.0,9.41,73],[2.01,8.58,71],[2.02,7.76,71],[2.03,7.0,70],[2.04,6.29,69],[2.05,5.59,69],[2.06,4.92,67],[2.07,4.26,67],[2.08,3.6,66],[2.09,2.99,65],[2.1,2.41,65],[2.11,1.83,64],[2.12,1.29,63],[2.13,0.75,62],[2.14,0.1,24],[2.1443,0.0,0],[2.15,0.0,0],[2.16,0.0,0],[2.17,0.0,0],[2.18,0.0,0],[2.19,0.0,0],[2.2,0.0,0],[2.21,0.0,0],[2.22,0.0,0],[2.23,0.0,0],[2.24,0.0,0],[2.25,0.0,0],[2.26,0.0,0],[2.27,0.0,0],[2.28,0.0,0],[2.29,0.0,0],[2.3,0.0,0]],"lift":[[0.0,64.49,115],[0.05,87.41,135],[0.1,110.69,152],[0.15,135.93,169],[0.2,162.65,184],[0.25,190.76,198],[0.3,208.41,213],[0.35,220.57,216],[0.4,233.66,207],[0.45,246.11,210],[0.5,256.6,211],[0.55,266.84,216],[0.6,275.16,221],[0.65,282.34,231],[0.7,290.0,262],[0.75,298.61,253],[0.8,306.07,242],[0.85,313.68,232],[0.9,321.15,222],[0.95,314.4,216],[1.0,293.52,212],[1.05,266.05,208],[1.1,231.13,204],[1.15,183.83,200],[1.2,123.73,196],[1.25,56.07,192],[1.3,1.53,70],[1.3066,0.0,0],[1.35,0.0,0],[1.4,0.0,0],[1.45,0.0,0],[1.5,0.0,0]],"txt":{"tt_hours":"64 h","tt_days":"115","loss":"1.9 %","motor":"10 °/min","avoid_days":"125 days","avoid_span":"20 Oct to 21 Feb","off_hours":"143 h","off_day_max":"116 min","el_min":"17°","az_off":"138°","az_range":"281° through north to 77° (compass)","sun_rate":"5.6 °/min","fast_note":"at 20 °/min group B is off the sun 119 h a year instead of 143 h, and the cost drops to 1.57 %","nomargin_note":"With every reserve removed (no timing or pointing margin, plan at full drive speed) the search first finds a move for every day at 6 °/min, and those moves no longer hold the 5 cm at every second. The floor set by geometry is near 6 °/min; 10 °/min is the value with reserves.","el_note":"with 2.5 °/min in elevation every day still has a verified move, and the cost rises from 1.87 % to 2.18 %.","el_speed_min":"2.5 °/min","days_checked":"746","verify_result":"no second closer than 5 cm in any case, on either route.","clear_min":"5 cm","page_check":"Its setpoints were compared with the Python simulation at 4,800 instants (no difference above 0.001°) and its clash test on 3,000 random panel pairs (no difference).","pitch_min":"2.144 m","pitch_min_num":2.1443,"a2_note":"In the check, a lookup fed by a second sun algorithm that differs by 0.1° from the one group A follows lost part of its margin on 3 days near the solstice (up to 3 s in one error case).","dip_note":"Straight below that point the map is often red all the way down: for 49 % of the sun positions that cause a clash, no elevation at the same azimuth is free. Tilting group B down is not enough on its own.","lift_30_days":"213","lift_20":"163 h","lift_30":"208 h","lift_min":"1.31 m","lift_min_num":1.31,"map_size":"The table has 283 rows, 269 of them with a move, and 23,145 entries in total.","year_note":"The same calendar date finds the sun up to 0.27° of declination and 22 s away from where it was a year earlier. After four years the difference is 0.01° and 1 s.","fault_min":"3.8 minutes"},"season":{"dates":["2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-17","2026-10-18","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-24","2026-10-25","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-10-31","2026-11-01","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06","2026-11-07","2026-11-08","2026-11-09","2026-11-10","2026-11-11","2026-11-12","2026-11-13","2026-11-14","2026-11-15","2026-11-16","2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-12","2026-12-13","2026-12-14","2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-19","2026-12-20","2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-25","2026-12-26","2026-12-27","2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03","2027-01-04","2027-01-05","2027-01-06","2027-01-07","2027-01-08","2027-01-09","2027-01-10","2027-01-11","2027-01-12","2027-01-13","2027-01-14","2027-01-15","2027-01-16","2027-01-17","2027-01-18","2027-01-19","2027-01-20","2027-01-21","2027-01-22","2027-01-23","2027-01-24","2027-01-25","2027-01-26","2027-01-27","2027-01-28","2027-01-29","2027-01-30","2027-01-31","2027-02-01","2027-02-02","2027-02-03","2027-02-04","2027-02-05","2027-02-06","2027-02-07","2027-02-08","2027-02-09","2027-02-10","2027-02-11","2027-02-12","2027-02-13","2027-02-14","2027-02-15","2027-02-16","2027-02-17","2027-02-18","2027-02-19","2027-02-20","2027-02-21","2027-02-22","2027-02-23","2027-02-24","2027-02-25","2027-02-26","2027-02-27","2027-02-28","2027-03-01"],"tt":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.3,1.0,1.7,2.4,3.7,5.1,6.5,7.8,9.1,10.4,11.8,13.1,14.3,15.6,16.9,18.1,19.4,23.8,29.9,36.2,43.0,44.7,44.7,44.4,44.0,44.1,69.7,67.5,65.3,63.1,61.0,59.0,56.9,55.0,53.1,51.3,50.1,48.7,47.0,45.4,43.8,42.3,40.9,39.5,38.3,37.3,37.1,36.4,35.4,34.5,33.7,33.0,32.4,31.9,31.5,31.2,31.0,30.9,30.9,31.0,31.2,31.5,31.9,32.5,33.0,33.8,34.6,35.5,36.5,37.1,37.4,38.5,39.7,41.1,42.5,44.0,45.6,47.2,49.0,50.1,51.6,53.4,55.3,57.3,59.3,61.4,63.5,65.7,67.9,70.2,44.3,44.2,44.6,44.5,44.9,40.8,34.0,27.6,21.6,18.9,17.7,16.4,15.2,13.9,12.6,11.2,9.9,8.6,7.2,5.8,4.5,3.1,2.0,1.3,0.6,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"off":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2.6,2.6,6.1,8.4,10.0,12.6,19.1,20.2,21.0,24.1,27.2,28.7,29.5,32.3,35.0,35.3,36.3,37.1,51.2,59.2,65.5,71.3,72.4,72.4,71.8,72.5,89.4,102.1,100.3,100.1,99.5,100.5,97.6,96.6,95.5,97.6,93.5,93.6,90.6,90.8,89.8,115.8,109.8,107.8,104.8,101.8,98.8,97.8,95.8,92.8,90.8,88.8,87.8,85.8,84.8,83.8,82.8,81.8,81.8,81.8,80.8,80.8,80.8,80.8,81.8,81.8,81.8,83.8,83.8,84.8,86.8,87.8,88.8,90.8,92.8,95.8,97.8,98.8,101.8,104.8,107.8,112.8,115.8,89.8,90.5,91.5,93.6,95.5,95.6,95.5,96.6,98.5,100.5,99.6,101.5,101.0,101.4,78.5,72.5,73.2,72.4,71.2,72.4,62.8,59.3,48.9,37.9,36.5,37.0,35.0,30.5,28.3,28.3,26.5,23.2,22.1,19.5,16.7,11.8,11.2,6.1,5.2,2.5,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}};
+const $=id=>document.getElementById(id);
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const LAT=-25.8633,LON=26.8983,ROT=5.35,W=1.46,TH=0.15,PIV=0.38,MINEL=15,TZH=2,H0=1.25,P0=1.70,CLR=0.05;
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const wrap180=a=>((a+180)%360+360)%360-180;
+let cssCache={};
+const css=n=>cssCache[n]||(cssCache[n]=getComputedStyle(document.documentElement).getPropertyValue(n).trim());
+function rgb(v){const c=document.createElement('canvas').getContext('2d');c.fillStyle=v;const h=c.fillStyle;return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+function setup(c){const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;const w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,r.width,r.height);return [g,r.width,r.height];}
+const hhmmss=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+const hhmm=s=>hhmmss(Math.round(s/60)*60).slice(0,5);
+const compass=az=>['N','NE','E','SE','S','SW','W','NW'][Math.round((((az%360)+360)%360)/45)%8];
+const f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
+
+/* ================= sun position (NOAA equations, true elevation) ================= */
+function sun(t){
+  const T=(t/86400000+2440587.5-2451545)/36525;
+  const L0=(280.46646+T*(36000.76983+T*0.0003032))%360,L0r=L0*D2R;
+  const M=(357.52911+T*(35999.05029-0.0001537*T))*D2R;
+  const e=0.016708634-T*(0.000042037+0.0000001267*T);
+  const C=Math.sin(M)*(1.914602-T*(0.004817+0.000014*T))+Math.sin(2*M)*(0.019993-0.000101*T)+Math.sin(3*M)*0.000289;
+  const om=(125.04-1934.136*T)*D2R;
+  const lam=(L0+C-0.00569-0.00478*Math.sin(om))*D2R;
+  const eps=(23+(26+(21.448-T*(46.815+T*(0.00059-T*0.001813)))/60)/60+0.00256*Math.cos(om))*D2R;
+  const dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const y=Math.tan(eps/2)**2;
+  const eq=4*R2D*(y*Math.sin(2*L0r)-2*e*Math.sin(M)+4*e*y*Math.sin(M)*Math.cos(2*L0r)-0.5*y*y*Math.sin(4*L0r)-1.25*e*e*Math.sin(2*M));
+  const mins=(((t%86400000)+86400000)%86400000)/60000;
+  const haDeg=((mins+eq+4*LON)%1440+1440)%1440/4-180,ha=haDeg*D2R,la=LAT*D2R;
+  const el=Math.asin(clamp(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha),-1,1));
+  const az=Math.atan2(-Math.cos(dec)*Math.sin(ha),Math.cos(la)*Math.sin(dec)-Math.sin(la)*Math.cos(dec)*Math.cos(ha))*R2D;
+  return {az:(az%360+360)%360,g:wrap180(az-ROT),el:el*R2D,dec:dec*R2D,ha:haDeg};
+}
+function solarNoon(t){let tn=t-sun(t).ha*240000;tn-=sun(tn).ha*240000;return tn;}
+
+/* ================= avoidance map (route A) ================= */
+const AL=DATA.map.alphabet,ALI={};for(let i=0;i<AL.length;i++)ALI[AL[i]]=i;
+const MAP={dec:DATA.map.dec,rows:DATA.map.rows.map(r=>{
+  const m0=r[0],s=r[1],n=s.length/3,az=new Float32Array(n),el=new Float32Array(n);
+  for(let i=0;i<n;i++){const e=ALI[s[3*i+2]];
+    if(e===AL.length-1){az[i]=NaN;el[i]=NaN;}else{az[i]=ALI[s[3*i]]*AL.length+ALI[s[3*i+1]]+DATA.map.azmin;el[i]=e+15;}}
+  return {m0,n,az,el};})};
+function rowFor(dec){let b=0,bd=1e9;for(let i=0;i<MAP.dec.length;i++){const d=Math.abs(MAP.dec[i]-dec);if(d<bd){bd=d;b=i;}}return b;}
+function knot(R,k){const i=k-R.m0;if(i<0||i>=R.n)return null;const a=R.az[i];return a!==a?null:[a,R.el[i]];}
+/* The controller for group B. dayc = {row, decNoon} for the day (looked up once per day). */
+function dayContext(t){const tn=solarNoon(t),decNoon=sun(tn).dec,row=rowFor(decNoon);return {tn,decNoon,row};}
+function ctrl(t,dc){
+  const s=sun(t);dc=dc||dayContext(t);
+  const m=4*s.ha,k=Math.floor(m),f=m-k,R=MAP.rows[dc.row],a=knot(R,k),b=knot(R,k+1);
+  const out={s,mode:0,az:s.g,el:s.el,m,k,f,a,b,row:dc.row,decNoon:dc.decNoon};
+  if(!a&&!b)return out;
+  let pa=a,pb=b;
+  if(!a){const q=sun(t-f*60000);pa=[q.g,q.el];}
+  if(!b){const q=sun(t+(1-f)*60000);pb=[q.g,q.el];}
+  out.mode=1;out.az=pa[0]+(pb[0]-pa[0])*f;out.el=pa[1]+(pb[1]-pa[1])*f;return out;
+}
+
+/* ================= panel geometry and clash test (as in LCP-Sim) ================= */
+function axes(az,el){const a=az*D2R,e=Math.max(MINEL,el)*D2R,ce=Math.cos(e),se=Math.sin(e),sa=Math.sin(a),ca=Math.cos(a);
+  const n=[ce*sa,ce*ca,se],r=Math.abs(se)>0.9999?[1,0,0]:[ca,-sa,0];
+  return [r,[n[1]*r[2]-n[2]*r[1],n[2]*r[0]-n[0]*r[2],n[0]*r[1]-n[1]*r[0]],n];}
+function sat(A,B,tx,ty,tz,e0,e1,e2){
+  const E=[e0,e1,e2];
+  const rad=(M,x,y,z)=>E[0]*Math.abs(M[0][0]*x+M[0][1]*y+M[0][2]*z)+E[1]*Math.abs(M[1][0]*x+M[1][1]*y+M[1][2]*z)+E[2]*Math.abs(M[2][0]*x+M[2][1]*y+M[2][2]*z);
+  for(let w=0;w<2;w++)for(let i=0;i<3;i++){const a=(w?B:A)[i];
+    if(Math.abs(tx*a[0]+ty*a[1]+tz*a[2])>rad(A,a[0],a[1],a[2])+rad(B,a[0],a[1],a[2]))return false;}
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+    let c0=A[i][1]*B[j][2]-A[i][2]*B[j][1],c1=A[i][2]*B[j][0]-A[i][0]*B[j][2],c2=A[i][0]*B[j][1]-A[i][1]*B[j][0];
+    const nrm=Math.sqrt(c0*c0+c1*c1+c2*c2);if(nrm<=1e-6)continue;c0/=nrm;c1/=nrm;c2/=nrm;
+    if(Math.abs(tx*c0+ty*c1+tz*c2)>rad(A,c0,c1,c2)+rad(B,c0,c1,c2))return false;}
+  return true;
+}
+/* panel A at the origin pivot, panel B at pivot offset (vx,vy,vz); c = clearance in metres */
+function clashPair(A,B,vx,vy,vz,c){const hw=W/2+c/2,ht=TH/2+c/2,off=PIV-TH/2;
+  return sat(A,B,vx+off*(B[2][0]-A[2][0]),vy+off*(B[2][1]-A[2][1]),vz+off*(B[2][2]-A[2][2]),hw,hw,ht);}
+function clash4(A,B,p,dz,c){return clashPair(A,B,p,0,dz,c)||clashPair(A,B,-p,0,dz,c)||clashPair(A,B,0,p,dz,c)||clashPair(A,B,0,-p,dz,c);}
+/* largest clearance (m) kept between a panel and its four neighbours; -1 = boxes overlap */
+function gap4(A,B,p,dz){if(clash4(A,B,p,dz,0))return -1;let lo=0,hi=0.6;if(!clash4(A,B,p,dz,hi))return hi;
+  for(let i=0;i<11;i++){const mid=(lo+hi)/2;if(clash4(A,B,p,dz,mid))hi=mid;else lo=mid;}return lo;}
+const offSun=(az,el,s)=>{const e=Math.max(MINEL,el)*D2R,q=s.el*D2R;return Math.acos(clamp(Math.sin(e)*Math.sin(q)+Math.cos(e)*Math.cos(q)*Math.cos((az-s.g)*D2R),-1,1))*R2D;};
+
+/* ================= 3D view ================= */
+function drawField(cv,V,panels,o){
+  const [g,Wc,Hc]=setup(cv);
+  const yw=V.yaw*D2R,tl=V.tilt*D2R,cy=Math.cos(yw),sy=Math.sin(yw),sp=Math.sin(tl),cp=Math.cos(tl);
+  const ext=o.ext,top=o.top;
+  const sc=Math.min(Wc/(2*ext*1.42+0.3),Hc/(2*ext*1.42*sp+top*cp+0.5));
+  const cx=Wc/2,cy0=Hc/2+sc*top*cp/2;
+  const P=(x,y,z)=>{const x1=x*cy-y*sy,y1=x*sy+y*cy;return [cx+sc*x1,cy0-sc*(y1*sp+z*cp),-y1*cp+z*sp];};
+  const cam=[-sy*cp,-cy*cp,sp];
+  const poly=(pts,fill,stroke)=>{g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill();}if(stroke){g.strokeStyle=stroke;g.stroke();}};
+  const ink=css('--ink'),rule=css('--rule');
+  g.lineJoin='round';g.lineWidth=1;
+  poly([P(-ext,-ext,0),P(ext,-ext,0),P(ext,ext,0),P(-ext,ext,0)],css('--ground'),rule);
+  if(o.foot){g.setLineDash([5,4]);g.lineWidth=1.5;const f=o.foot;poly([P(-f,-f,0),P(f,-f,0),P(f,f,0),P(-f,f,0)],null,css('--soft'));g.setLineDash([]);g.lineWidth=1;
+    const q=[P(-f,-f,0),P(f,-f,0),P(f,f,0),P(-f,f,0)].sort((u,v)=>v[1]-u[1])[0];g.fillStyle=css('--soft');g.font='12px system-ui,sans-serif';g.textAlign='center';g.textBaseline='top';g.fillText(o.footLabel||'',q[0],q[1]+5);}
+  {const b=[-ext+0.5,-ext+0.5],dn=[Math.sin(-ROT*D2R),Math.cos(-ROT*D2R)],q=P(b[0],b[1],0),s=P(b[0]+0.9*dn[0],b[1]+0.9*dn[1],0);
+   g.strokeStyle=ink;g.lineWidth=1.5;g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(s[0],s[1]);g.stroke();g.fillStyle=ink;g.font='600 12px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+   const t=P(b[0]+1.25*dn[0],b[1]+1.25*dn[1],0);g.fillText('N',t[0],t[1]);g.lineWidth=1;}
+  const items=[];
+  panels.forEach((p,i)=>{const n=p.A[2],c=[p.x+(PIV-TH/2)*n[0],p.y+(PIV-TH/2)*n[1],p.z+(PIV-TH/2)*n[2]];p.c=c;
+    items.push({k:0,p,d:P(p.x,p.y,p.z/2)[2]});items.push({k:1,p,d:P(c[0],c[1],c[2])[2]});});
+  items.sort((u,v)=>u.d-v.d);
+  const dot3=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+  for(const it of items){const p=it.p;
+    if(it.k===0){const b0=P(p.x,p.y,0),b1=P(p.x,p.y,H0),b2=P(p.x,p.y,p.z);
+      g.strokeStyle=css('--post');g.lineWidth=3;g.beginPath();g.moveTo(b0[0],b0[1]);g.lineTo(b1[0],b1[1]);g.stroke();
+      if(p.z>H0+1e-6){g.strokeStyle=css('--acc');g.lineWidth=5;g.beginPath();g.moveTo(b1[0],b1[1]);g.lineTo(b2[0],b2[1]);g.stroke();}
+      g.lineWidth=1;
+    }else{const c=p.c,[r,up,n]=p.A,hw=W/2,ht=TH/2,K=(sx,sy2,sz)=>P(c[0]+sx*hw*r[0]+sy2*hw*up[0]+sz*ht*n[0],c[1]+sx*hw*r[1]+sy2*hw*up[1]+sz*ht*n[1],c[2]+sx*hw*r[2]+sy2*hw*up[2]+sz*ht*n[2]);
+      const cTop=p.bad?css('--clash'):p.grp?css('--b'):css('--a'),cSide=p.bad?css('--clash2'):p.grp?css('--b2'):css('--a2'),cBack=p.bad?css('--clash2'):css('--back');
+      const neg=v=>[-v[0],-v[1],-v[2]];
+      const faces=[[n,[K(-1,-1,1),K(1,-1,1),K(1,1,1),K(-1,1,1)],cTop,1],[neg(n),[K(-1,-1,-1),K(1,-1,-1),K(1,1,-1),K(-1,1,-1)],cBack,0],
+        [r,[K(1,-1,-1),K(1,1,-1),K(1,1,1),K(1,-1,1)],cSide,0],[neg(r),[K(-1,-1,-1),K(-1,1,-1),K(-1,1,1),K(-1,-1,1)],cSide,0],
+        [up,[K(-1,1,-1),K(1,1,-1),K(1,1,1),K(-1,1,1)],cSide,0],[neg(up),[K(-1,-1,-1),K(1,-1,-1),K(1,-1,1),K(-1,-1,1)],cSide,0]];
+      for(const f of faces) if(dot3(f[0],cam)>0){poly(f[1],f[2],ink);
+        if(p.bad&&f[3]){g.save();g.beginPath();f[1].forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.clip();
+          g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1.5;const xs=f[1].map(q=>q[0]),ys=f[1].map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+          g.beginPath();for(let x=x0-(y1-y0);x<x1;x+=7){g.moveTo(x,y1);g.lineTo(x+(y1-y0),y0);}g.stroke();g.restore();g.lineWidth=1;}}
+    }
+  }
+  if(o.sun&&o.sun.el>0){const e=o.sun.el*D2R,a=o.sun.g*D2R,s=[Math.cos(e)*Math.sin(a),Math.cos(e)*Math.cos(a),Math.sin(e)];
+    const z0=o.sunBase||H0+0.9,p0=P(0,0,z0),p1=P(2.0*s[0],2.0*s[1],z0+2.0*s[2]);
+    g.strokeStyle=css('--sun');g.lineWidth=2;g.setLineDash([3,3]);g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);g.stroke();g.setLineDash([]);
+    g.fillStyle=css('--sun');g.beginPath();g.arc(p1[0],p1[1],8,0,7);g.fill();g.strokeStyle=css('--bg');g.stroke();g.lineWidth=1;}
+}
+function dragView(cv,V,redraw){let on=false,x0=0,y0=0;
+  cv.addEventListener('pointerdown',e=>{on=true;x0=e.clientX;y0=e.clientY;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';});
+  cv.addEventListener('pointermove',e=>{if(!on)return;V.yaw+=(e.clientX-x0)*0.4;V.tilt=clamp(V.tilt+(e.clientY-y0)*0.3,4,90);x0=e.clientX;y0=e.clientY;redraw();});
+  const end=()=>{on=false;cv.style.cursor='grab';};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+}
+/* field of n x n panels; pose(i,j) -> {az, el, grp}; lift for checkerboard */
+function fieldPanels(n,p,lift,pose){const out=[];for(let j=0;j<n;j++)for(let i=0;i<n;i++){const q=pose(i,j);
+  out.push({i,j,x:(i-(n-1)/2)*p,y:(j-(n-1)/2)*p,z:H0+lift*((i+j)%2),A:axes(q.az,q.el),grp:q.grp,bad:false});}
+  for(let a=0;a<out.length;a++)for(let b=a+1;b<out.length;b++){const u=out[a],v=out[b],di=Math.abs(u.i-v.i),dj=Math.abs(u.j-v.j);
+    if(di>1||dj>1)continue;if(clashPair(u.A,v.A,v.x-u.x,v.y-u.y,v.z-u.z,CLR)){u.bad=v.bad=true;}}
+  return out;}
+
+/* ================= time base ================= */
+const SEASON0=2025;                                   // first season in the selector = 2025/26
+const dayT0=(season,day)=>Date.UTC(SEASON0+season,9,1)+day*86400000-TZH*3600000;   // local midnight; day 0 = 1 Oct
+const dateLabel=(season,day)=>{const x=new Date(Date.UTC(SEASON0+season,9,1)+day*86400000);return x.getUTCDate()+' '+MON[x.getUTCMonth()]+' '+x.getUTCFullYear();};
+const localSec=t=>(((t+TZH*3600000)%86400000)+86400000)%86400000/1000;
+
+/* ================= day scan (shared) ================= */
+const MH=150,STEP=0.5;                                 // minutes around solar noon, step
+function scanDay(tn,fn,mh,step){mh=mh||MH;step=step||STEP;const out=[];for(let m=-mh;m<=mh+1e-9;m+=step)out.push(fn(tn+m*60000,m));return out;}
+/* clock ticks: whole half hours or hours of local time inside a window of +-mh minutes around solar noon */
+function clockTicks(tn,mh,every){const out=[],l0=localSec(tn)/60;for(let c=Math.ceil((l0-mh)/every)*every;c<=l0+mh;c+=every)out.push([c-l0,hhmm(c*60)]);return out;}
+
+/* ================= bench 1: the avoidance move ================= */
+const B1={season:1,day:81,m:-18,mode:1,V:{yaw:-32,tilt:38},playing:false,raf:0,dc:null,scan:null,stats:null};
+function b1Day(){
+  const t12=dayT0(B1.season,B1.day)+12*3600000;B1.dc=dayContext(t12);const dc=B1.dc;
+  B1.scan=scanDay(dc.tn,(t,m)=>{const c=ctrl(t,dc),A=axes(c.s.g,c.s.el),Bx=axes(c.az,c.el);
+    const tt=c.s.el>50&&clash4(A,A,P0,0,CLR),gp=c.mode?gap4(A,Bx,P0,0):(tt?-2:9);
+    return {m,t,g:c.s.g,el:c.s.el,az:c.az,elY:c.el,mode:c.mode,tt,gap:gp,off:c.mode&&offSun(c.az,c.el,c.s)>0.81};});
+  const sc=B1.scan,cnt=f=>sc.filter(f).length*STEP;
+  const av=sc.filter(r=>r.mode);
+  B1.stats={tt:cnt(r=>r.tt),avoid:cnt(r=>r.mode),off:cnt(r=>r.off),gap:av.length?Math.min(...av.map(r=>r.gap)):null,
+    m0:av.length?av[0].m:null,m1:av.length?av[av.length-1].m:null,elmin:av.length?Math.min(...av.map(r=>r.elY)):null,
+    tt0:(sc.find(r=>r.tt)||{}).m,tt1:(sc.slice().reverse().find(r=>r.tt)||{}).m};
+}
+const b1T=()=>B1.dc.tn+B1.m*60000;
+function b1State(){const t=b1T(),c=ctrl(t,B1.dc);const useAvoid=B1.mode===1;
+  return {t,c,yaz:useAvoid?c.az:c.s.g,yel:useAvoid?c.el:c.s.el};}
+function b1Draw(){
+  const st=b1State(),c=st.c,s=c.s;
+  const panels=fieldPanels(4,P0,0,(i,j)=>((i+j)%2)?{az:st.yaz,el:st.yel,grp:1}:{az:s.g,el:s.el,grp:0});
+  drawField($('c1'),B1.V,panels,{ext:1.5*P0+1.25,top:H0+2.9,sun:s});
+  const A=axes(s.g,s.el),Bx=axes(st.yaz,st.yel),gp=gap4(A,Bx,P0,0),bad=gp<CLR-1e-9;
+  $('b1chip').className='chip'+(bad?' bad':'');
+  $('b1chipT').textContent=bad?(gp<0?'Clash: panels overlap':'Too close: '+f1(gp*100)+' cm between neighbours'):'Clear: '+(gp>=0.6?'more than 60':f1(gp*100))+' cm between neighbours';
+  $('b1clock').textContent=hhmmss(localSec(st.t))+' SAST';
+  $('b1rel').textContent=Math.abs(B1.m)<0.05?'solar noon':f1(Math.abs(B1.m))+' min '+(B1.m<0?'before':'after')+' solar noon';
+  $('oDay').textContent=dateLabel(B1.season,B1.day);$('oMin').textContent=hhmm(localSec(st.t));
+  $('rSun').textContent=f1(s.el)+'° high, '+compass(s.az)+' ('+f1(s.az)+'°)';
+  $('rA').textContent='az '+f1(s.az)+'°, el '+f1(s.el)+'°';
+  const yTrue=((st.yaz+ROT)%360+360)%360;
+  $('rB').textContent='az '+f1(yTrue)+'°, el '+f1(st.yel)+'°';
+  const avoiding=B1.mode===1&&c.mode===1;
+  $('rMode').textContent=B1.mode===0?'TRACK (avoidance switched off)':avoiding?'AVOID, '+f1(offSun(st.yaz,st.yel,s))+'° off the sun':'TRACK';
+  $('rMode').className='val'+(avoiding?' avoid':'');
+  b1Chart(st);b1Pose(st);b1Trace(st);
+}
+function b1Stats(){const q=B1.stats,tn=B1.dc.tn,lt=m=>hhmm(localSec(tn+m*60000));
+  $('sTT').textContent=q.tt>0?Math.round(q.tt)+' min':'none';
+  $('sTTw').textContent=q.tt>0?lt(q.tt0)+' to '+lt(q.tt1)+' SAST':'this day needs no avoidance';
+  $('sAv').textContent=q.avoid>0?Math.round(q.off)+' min':'0 min';
+  $('sAvw').textContent=q.avoid>0?lt(q.m0)+' to '+lt(q.m1)+', lowest elevation '+Math.round(q.elmin)+'°':'group B tracks all day';
+  $('sGap').textContent=q.gap==null?'n/a':(q.gap>=0.6?'> 60':f1(q.gap*100))+' cm';
+  $('sNoon').textContent=hhmmss(localSec(tn));$('sDec').textContent=f2(B1.dc.decNoon)+'°';
+}
+/* --- day chart: elevation and azimuth of both groups --- */
+let b1Geo=null;
+function b1Chart(st){
+  const cv=$('c1d'),[g,Wc,Hc]=setup(cv),sc=B1.scan,L=46,R=14,Tp=8,strip=16,gapY=12,Bm=24;
+  const ph=(Hc-Tp-Bm-strip-gapY*2)/2,x=m=>L+(m+MH)/(2*MH)*(Wc-L-R);
+  const useAvoid=B1.mode===1;
+  const elY=r=>useAvoid?r.elY:r.el,azY=r=>useAvoid?r.az:r.g;
+  const lo1=Math.floor(Math.min(...sc.map(r=>Math.min(r.el,elY(r))))/10)*10,hi1=90;
+  const allAz=sc.flatMap(r=>[r.g,azY(r)]),lo2=Math.floor(Math.min(...allAz)/30)*30,hi2=Math.ceil(Math.max(...allAz)/30)*30;
+  const y1=v=>Tp+strip+gapY+ph-(v-lo1)/(hi1-lo1)*ph,y2=v=>Tp+strip+gapY*2+ph+ph-(v-lo2)/(hi2-lo2)*ph;
+  b1Geo={L,R,Wc};
+  const soft=css('--soft'),rule=css('--rule'),ink=css('--ink');
+  g.font='12px system-ui,sans-serif';g.textBaseline='middle';
+  // strip: clash without avoidance (red), group B avoiding (orange)
+  const band=(f,col,yy,hh)=>{g.fillStyle=col;let s0=null;sc.forEach((r,i)=>{const on=f(r);if(on&&s0===null)s0=r.m;if((!on||i===sc.length-1)&&s0!==null){g.fillRect(x(s0),yy,Math.max(1.5,x(r.m)-x(s0)),hh);s0=null;}});};
+  g.fillStyle=css('--panel');g.fillRect(L,Tp,Wc-L-R,strip);
+  band(r=>r.tt,css('--clash'),Tp,strip/2-1);if(useAvoid)band(r=>r.mode,css('--b'),Tp+strip/2+1,strip/2-1);
+  // grids
+  g.strokeStyle=rule;g.lineWidth=1;g.fillStyle=soft;g.textAlign='right';
+  for(let v=lo1;v<=hi1;v+=(hi1-lo1>50?20:10)){g.beginPath();g.moveTo(L,y1(v));g.lineTo(Wc-R,y1(v));g.stroke();g.fillText(v+'°',L-6,y1(v));}
+  for(let v=lo2;v<=hi2;v+=(hi2-lo2>240?90:hi2-lo2>120?60:30)){g.beginPath();g.moveTo(L,y2(v));g.lineTo(Wc-R,y2(v));g.stroke();g.fillText(v+'°',L-6,y2(v));}
+  g.textAlign='center';g.textBaseline='top';
+  clockTicks(B1.dc.tn,MH,30).forEach(q=>{g.fillText(q[1],x(q[0]),Hc-Bm+6);g.beginPath();g.moveTo(x(q[0]),Hc-Bm);g.lineTo(x(q[0]),Hc-Bm+4);g.stroke();});
+  const line=(fy,col,w)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();sc.forEach((r,i)=>{const X=x(r.m),Y=fy(r);i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();};
+  line(r=>y1(elY(r)),css('--b'),3.5);line(r=>y1(r.el),css('--a'),1.75);
+  line(r=>y2(azY(r)),css('--b'),3.5);line(r=>y2(r.g),css('--a'),1.75);
+  g.textAlign='left';g.textBaseline='top';g.font='600 12px system-ui,sans-serif';
+  [['Elevation',y1(hi1)],['Azimuth, 0° = grid north, east positive',y2(hi2)]].forEach(q=>{const w=g.measureText(q[0]).width;g.fillStyle=css('--bg');g.globalAlpha=.85;g.fillRect(Wc-R-w-10,q[1]+1,w+8,17);g.globalAlpha=1;g.fillStyle=ink;g.fillText(q[0],Wc-R-w-6,q[1]+4);});
+  // cursor
+  const X=x(B1.m);g.strokeStyle=ink;g.lineWidth=1;g.beginPath();g.moveTo(X,Tp);g.lineTo(X,Hc-Bm);g.stroke();
+  const dotAt=(Y,col)=>{g.fillStyle=col;g.beginPath();g.arc(X,Y,4.5,0,7);g.fill();g.strokeStyle=css('--bg');g.lineWidth=2;g.stroke();};
+  dotAt(y1(st.c.s.el),css('--a'));dotAt(y1(st.yel),css('--b'));dotAt(y2(st.c.s.g),css('--a'));dotAt(y2(st.yaz),css('--b'));
+}
+/* --- pose map: where may a group B panel stand right now --- */
+const PM={nx:181,ny:76,az0:-180,daz:2,img:null,key:''};
+function b1Pose(st){
+  const cv=$('c1p'),[g,Wc,Hc]=setup(cv),s=st.c.s,L=40,R=10,Tp=10,Bm=30;
+  const azc=Math.round(s.g/2)*2,key=f2(s.g)+'|'+f2(s.el)+'|'+css('--unsafe');
+  if(PM.key!==key){PM.key=key;const A=axes(s.g,s.el),off=document.createElement('canvas');off.width=PM.nx;off.height=PM.ny;
+    const og=off.getContext('2d'),im=og.createImageData(PM.nx,PM.ny),c1=rgb(css('--unsafe')),c2=rgb(css('--clash'));
+    for(let j=0;j<PM.ny;j++){const el=90-j;for(let i=0;i<PM.nx;i++){const az=PM.az0+i*PM.daz,Bx=axes(az,el),k=4*(j*PM.nx+i);
+      if(clash4(A,Bx,P0,0,CLR)){const c=clash4(A,Bx,P0,0,0)?c2:c1;im.data[k]=c[0];im.data[k+1]=c[1];im.data[k+2]=c[2];im.data[k+3]=c===c2?150:255;}}}
+    og.putImageData(im,0,0);PM.img=off;}
+  const x=a=>L+(a-(-180))/360*(Wc-L-R),y=e=>Tp+(90-e)/75*(Hc-Tp-Bm);
+  g.imageSmoothingEnabled=false;g.drawImage(PM.img,x(-181),y(90.5),x(181)-x(-181),y(14.5)-y(90.5));
+  const soft=css('--soft'),rule=css('--rule'),ink=css('--ink');
+  g.strokeStyle=rule;g.lineWidth=1;g.fillStyle=soft;g.font='12px system-ui,sans-serif';g.textAlign='right';g.textBaseline='middle';
+  for(let e=15;e<=90;e+=15){g.beginPath();g.moveTo(L,y(e));g.lineTo(Wc-R,y(e));g.stroke();g.fillText(e+'°',L-6,y(e));}
+  g.textAlign='center';g.textBaseline='top';
+  [[-180,'S'],[-90,'W'],[0,'N'],[90,'E'],[180,'S']].forEach(q=>{g.beginPath();g.moveTo(x(q[0]),Tp);g.lineTo(x(q[0]),Hc-Bm);g.stroke();g.fillText(q[1],x(q[0]),Hc-Bm+5);});
+  g.strokeStyle=ink;g.strokeRect(L,Tp,Wc-L-R,Hc-Tp-Bm);
+  // paths of the day
+  const sc=B1.scan,useAvoid=B1.mode===1;
+  const path=(fa,fe,col)=>{g.strokeStyle=col;g.lineWidth=1.5;g.globalAlpha=.55;g.setLineDash([4,3]);g.beginPath();let pen=false,last=null;sc.forEach(r=>{const a=wrap180(fa(r)),X=x(a),Y=y(Math.max(15,fe(r)));
+    if(pen&&last!==null&&Math.abs(a-last)<90)g.lineTo(X,Y);else g.moveTo(X,Y);pen=true;last=a;});g.stroke();g.setLineDash([]);g.globalAlpha=1;};
+  path(r=>r.g,r=>r.el,css('--a'));if(useAvoid)path(r=>r.az,r=>r.elY,css('--b'));
+  const mark=(a,e,col,ring)=>{const X=x(wrap180(a)),Y=y(Math.max(15,e));g.beginPath();g.arc(X,Y,6,0,7);g.fillStyle=col;g.fill();g.strokeStyle=css('--bg');g.lineWidth=2;g.stroke();if(ring){g.beginPath();g.arc(X,Y,9,0,7);g.strokeStyle=ink;g.lineWidth=1.5;g.stroke();}};
+  mark(s.g,s.el,css('--a'),false);mark(st.yaz,st.yel,css('--b'),true);
+}
+function b1Trace(st){const c=st.c,u=new Date(st.t),R=MAP.rows[c.row];
+  const kn=(q,k)=>q?('az '+f1(((q[0]+ROT)%360+360)%360)+'°, el '+q[1]+'°'):'TRACK (sun at that minute)';
+  $('tUtc').textContent=u.toISOString().slice(0,19).replace('T',' ')+' UTC';
+  $('tDec').textContent=f2(c.decNoon)+'°';
+  $('tRow').textContent='row '+(c.row+1)+' of '+MAP.dec.length+', declination '+f2(MAP.dec[c.row])+'°'+(R.n?'':' (empty: no avoidance on this day)');
+  $('tHa').textContent=f2(c.s.ha)+'° = '+f2(c.m)+' min from solar noon';
+  $('tK0').textContent='minute '+c.k+': '+kn(c.a,c.k);$('tK1').textContent='minute '+(c.k+1)+': '+kn(c.b,c.k+1);
+  $('tOut').textContent=c.mode?'AVOID: az '+f1(((c.az+ROT)%360+360)%360)+'°, el '+f1(c.el)+'°':'TRACK: az '+f1(c.s.az)+'°, el '+f1(c.s.el)+'° (the sun)';
+}
+function b1Sync(){$('day').value=B1.day;$('min').value=B1.m;$('season').value=B1.season;
+  document.querySelectorAll('input[name=mode]').forEach(r=>{r.checked=+r.value===B1.mode;});}
+function b1DayChanged(){b1Day();b1Stats();PM.key='';b1Draw();}
+function b1Stop(){B1.playing=false;cancelAnimationFrame(B1.raf);$('play').setAttribute('aria-pressed','false');$('play').textContent='Play';}
+function b1Play(){if(B1.playing){b1Stop();return;}
+  const q=B1.stats,a=q.tt>0||q.avoid>0?Math.min(q.m0??q.tt0,q.tt0??q.m0)-12:-60,b=q.tt>0||q.avoid>0?Math.max(q.m1??q.tt1,q.tt1??q.m1)+12:60;
+  if(B1.m<a||B1.m>=b-0.5)B1.m=a;B1.playing=true;$('play').setAttribute('aria-pressed','true');$('play').textContent='Pause';let last=performance.now();
+  const step=now=>{if(!B1.playing)return;const dt=Math.min(0.1,(now-last)/1000);last=now;B1.m+=dt*4;if(B1.m>=b){B1.m=b;b1Stop();}$('min').value=B1.m;b1Draw();if(B1.playing)B1.raf=requestAnimationFrame(step);};
+  B1.raf=requestAnimationFrame(step);}
+
+/* ================= benches 2 and 3: wider spacing, checkerboard lift ================= */
+function makeAlt(id,o){
+  const S={m:-20,V:{yaw:-32,tilt:38},val:o.start,day:o.day,scan:null,playing:false,raf:0};
+  const AH=270,AST=1;let tn=0;
+  const dLabel=()=>{const x=new Date(Date.UTC(2026,7,1)+S.day*86400000);return x.getUTCDate()+' '+MON[x.getUTCMonth()];};
+  const setDay=()=>{tn=solarNoon(Date.UTC(2026,7,1)+S.day*86400000+10*3600000);};setDay();
+  const pitch=()=>o.kind==='pitch'?S.val:P0,lift=()=>o.kind==='lift'?S.val:0;
+  function day(){S.scan=scanDay(tn,(t,m)=>{const s=sun(t),A=axes(s.g,s.el);return {m,tt:s.el>MINEL&&(clash4(A,A,pitch(),lift(),CLR))};},AH,AST);}
+  function strip(){const cv=$(id+'s'),[g,Wc,Hc]=setup(cv),L=6,R=6,x=m=>L+(m+AH)/(2*AH)*(Wc-L-R);
+    g.fillStyle=css('--panel');g.fillRect(L,4,Wc-L-R,14);g.fillStyle=css('--clash');let s0=null;
+    S.scan.forEach((r,i)=>{if(r.tt&&s0===null)s0=r.m;if((!r.tt||i===S.scan.length-1)&&s0!==null){g.fillRect(x(s0),4,Math.max(1.5,x(r.m)-x(s0)),14);s0=null;}});
+    g.strokeStyle=css('--ink');g.lineWidth=1.5;g.beginPath();g.moveTo(x(S.m),0);g.lineTo(x(S.m),22);g.stroke();
+    g.fillStyle=css('--soft');g.font='12px system-ui,sans-serif';g.textBaseline='top';
+    g.textAlign='center';clockTicks(tn,AH-20,60).forEach(q=>g.fillText(q[1],x(q[0]),24));}
+  function curve(){const cv=$(id+'c'),[g,Wc,Hc]=setup(cv),d=o.curve,L=44,R=16,Tp=12,Bm=34;
+    const x0=d[0][0],x1=d[d.length-1][0],dmax=Math.max(...d.map(q=>q[1])),ystep=dmax>200?100:dmax>80?50:25,ymax=Math.ceil(dmax/ystep)*ystep||ystep;
+    const x=v=>L+(v-x0)/(x1-x0)*(Wc-L-R),y=v=>Tp+(1-v/ymax)*(Hc-Tp-Bm);
+    g.font='12px system-ui,sans-serif';g.fillStyle=css('--soft');g.strokeStyle=css('--rule');g.lineWidth=1;g.textAlign='right';g.textBaseline='middle';
+    for(let v=0;v<=ymax;v+=ystep){g.beginPath();g.moveTo(L,y(v));g.lineTo(Wc-R,y(v));g.stroke();g.fillText(v+' h',L-6,y(v));}
+    g.textBaseline='top';o.ticks.forEach((v,i)=>{g.textAlign=i===o.ticks.length-1?'right':i?'center':'left';g.fillText(o.fmt(v),x(v)+(i===o.ticks.length-1?4:i?0:-4),Hc-Bm+6);});g.textAlign='center';
+    g.fillText(o.xlabel,(L+Wc-R)/2,Hc-15);
+    g.beginPath();d.forEach((q,i)=>i?g.lineTo(x(q[0]),y(q[1])):g.moveTo(x(q[0]),y(q[1])));g.lineTo(x(x1),y(0));g.lineTo(x(x0),y(0));g.closePath();g.globalAlpha=0.12;g.fillStyle=css('--clash');g.fill();g.globalAlpha=1;
+    g.strokeStyle=css('--clash');g.lineWidth=2;g.beginPath();d.forEach((q,i)=>i?g.lineTo(x(q[0]),y(q[1])):g.moveTo(x(q[0]),y(q[1])));g.stroke();
+    // marker for today and for the slider value
+    const yr=year();const mk=(v,h,lab,fill)=>{g.beginPath();g.arc(x(v),y(h),5.5,0,7);g.fillStyle=fill;g.fill();g.strokeStyle=css('--bg');g.lineWidth=2;g.stroke();
+      if(lab){g.fillStyle=css('--ink');g.font='600 12px system-ui,sans-serif';g.textAlign=x(v)>Wc*0.6?'right':'left';g.textBaseline='bottom';g.fillText(lab,x(v)+(x(v)>Wc*0.6?-9:9),Math.max(Tp+14,y(h)-6));}};
+    g.strokeStyle=css('--ink');g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(x(S.val),Tp);g.lineTo(x(S.val),Hc-Bm);g.stroke();g.setLineDash([]);
+    mk(S.val,yr[0],Math.round(yr[0])+' h a year',css('--ink'));
+    S.geo={x0,x1,L,R,Wc,x,y};}
+  function year(){const d=o.curve;let i=0;while(i<d.length-2&&d[i+1][0]<S.val)i++;const a=d[i],b=d[Math.min(i+1,d.length-1)],f=b[0]===a[0]?0:clamp((S.val-a[0])/(b[0]-a[0]),0,1);
+    return [a[1]+(b[1]-a[1])*f,Math.round(a[2]+(b[2]-a[2])*f)];}
+  function draw(){const t=tn+S.m*60000,s=sun(t),p=pitch();
+    const panels=fieldPanels(4,p,lift(),()=>({az:s.g,el:s.el,grp:0}));
+    drawField($(id),S.V,panels,{ext:1.5*Math.max(p,o.kind==='pitch'?2.3:P0)+1.25,top:H0+2.9+(o.kind==='lift'?1.0:0),sunBase:H0+0.9+(o.kind==='lift'?1.0:0),sun:s,foot:o.kind==='pitch'?1.5*P0+W/2:0,footLabel:'footprint today'});
+    const bad=panels.some(q=>q.bad);$(id+'chip').className='chip'+(bad?' bad':'');
+    $(id+'chipT').textContent=s.el<=0?'Sun is down':(bad?'Clash':'No clash')+' at '+hhmm(localSec(t))+', sun '+Math.round(s.el)+'° high';
+    strip();}
+  function all(){day();const mins=S.scan.filter(r=>r.tt).length*AST,yr=year();
+    $(id+'val').textContent=o.fmt(S.val);$(id+'dayv').textContent=mins>0?Math.round(mins)+' min':'none';
+    $(id+'dl').textContent=dLabel();$(id+'dl2').textContent=dLabel();
+    $(id+'yr').textContent=yr[0]<0.05?'none':(yr[0]<10?f1(yr[0]):Math.round(yr[0]))+' h';$(id+'days').textContent=yr[0]<0.05?'0 days':yr[1]+' days';
+    const today=o.curve[0][1],base=o.kind==='pitch'?P0:0;
+    $(id+'need').textContent=yr[0]<0.05?'clash-free':Math.abs(S.val-base)<0.005?'as today':yr[0]>today+1?'worse than today':'still clashing';
+    o.extra(S.val);
+    // keep the view on a clash moment if there is one
+    if(!S.userTime){const c=S.scan.filter(r=>r.tt);S.m=c.length?c[Math.floor(c.length/3)].m:-20;$(id+'t').value=S.m;}
+    draw();curve();}
+  $(id+'v').addEventListener('input',e=>{S.val=+e.target.value;all();});
+  $(id+'d').addEventListener('input',e=>{S.day=+e.target.value;S.userTime=false;setDay();all();});
+  $(id+'d').value=S.day;
+  $(id+'t').addEventListener('input',e=>{S.m=+e.target.value;S.userTime=true;draw();});
+  $(id+'play').addEventListener('click',()=>{if(S.playing){S.playing=false;cancelAnimationFrame(S.raf);$(id+'play').textContent='Play the day';return;}
+    S.playing=true;S.userTime=true;$(id+'play').textContent='Pause';if(S.m>=AH-1)S.m=-AH;let last=performance.now();
+    const step=now=>{if(!S.playing)return;const dt=Math.min(0.1,(now-last)/1000);last=now;S.m+=dt*18;if(S.m>=AH){S.m=AH;S.playing=false;$(id+'play').textContent='Play the day';}$(id+'t').value=S.m;draw();if(S.playing)S.raf=requestAnimationFrame(step);};
+    S.raf=requestAnimationFrame(step);});
+  dragView($(id),S.V,draw);
+  return {S,all,draw,curve,year};
+}
+
+/* ================= static charts ================= */
+const tip=$('tip');
+function showTip(ev,html){tip.innerHTML=html;tip.hidden=false;const r=document.documentElement.getBoundingClientRect();let X=ev.clientX+14,Y=ev.clientY+14;const w=tip.offsetWidth,h=tip.offsetHeight;if(X+w>window.innerWidth-8)X=ev.clientX-w-14;if(Y+h>window.innerHeight-8)Y=ev.clientY-h-14;tip.style.left=X+'px';tip.style.top=Y+'px';}
+const hideTip=()=>{tip.hidden=true;};
+let seasonGeo=null;
+function drawSeason(){
+  const cv=$('cSeason'),[g,Wc,Hc]=setup(cv),d=DATA.season,n=d.dates.length,L=56,R=12,Tp=14,Bm=30;
+  const ymax=Math.ceil(Math.max(...d.off,...d.tt)/30)*30,bw=(Wc-L-R)/n;
+  const x=i=>L+i*bw,y=v=>Tp+(1-v/ymax)*(Hc-Tp-Bm);
+  g.font='12px system-ui,sans-serif';g.fillStyle=css('--soft');g.strokeStyle=css('--rule');g.lineWidth=1;g.textAlign='right';g.textBaseline='middle';
+  for(let v=0;v<=ymax;v+=30){g.beginPath();g.moveTo(L,y(v));g.lineTo(Wc-R,y(v));g.stroke();g.fillText(v+' min',L-6,y(v));}
+  g.textAlign='left';g.textBaseline='top';
+  d.dates.forEach((s,i)=>{if(s.slice(8)==='01'){g.beginPath();g.moveTo(x(i),Hc-Bm);g.lineTo(x(i),Hc-Bm+5);g.stroke();if(x(i)+30<Wc-R)g.fillText(MON[+s.slice(5,7)-1],x(i)+3,Hc-Bm+7);}});
+  g.fillStyle=css('--b');d.off.forEach((v,i)=>{if(v>0){const h=y(0)-y(v);g.fillRect(x(i)+0.5,y(v),Math.max(1,bw-1),h);}});
+  g.strokeStyle=css('--clash');g.lineWidth=2;g.beginPath();d.tt.forEach((v,i)=>{const X0=x(i),X1=x(i+1),Y=y(v);i?g.lineTo(X0,Y):g.moveTo(X0,Y);g.lineTo(X1,Y);});g.stroke();
+  seasonGeo={L,bw,n};
+}
+function seasonHover(ev){const r=ev.currentTarget.getBoundingClientRect(),i=Math.floor((ev.clientX-r.left-seasonGeo.L)/seasonGeo.bw),d=DATA.season;
+  if(i<0||i>=d.dates.length){hideTip();return;}const s=d.dates[i];
+  showTip(ev,'<b>'+(+s.slice(8))+' '+MON[+s.slice(5,7)-1]+' '+s.slice(0,4)+'</b><br>Clash if all panels track: '+Math.round(d.tt[i])+' min<br>Group B off the sun: '+Math.round(d.off[i])+' min');}
+
+/* ================= wiring ================= */
+function fill(){document.querySelectorAll('[data-v]').forEach(e=>{const v=DATA.txt[e.dataset.v];e.textContent=v===undefined?'?':v;});
+  const tb=$('motorRows');DATA.motor.forEach(r=>{const tr=document.createElement('tr');if(r.design)tr.className='pick';
+    const pct=100*r.days/r.total;
+    tr.innerHTML='<th scope="row">'+r.v+' °/min</th><td>'+r.plan+' °/min</td><td class="nw"><span class="meter"><i style="width:'+pct+'%"></i></span> '+r.days+' of '+r.total+'</td><td>'+(r.days===r.total?f1(r.off)+' h':'n/a')+'</td><td>'+(r.days===r.total?f2(r.loss)+' %':'n/a')+'</td>';
+    tb.appendChild(tr);});
+  const ab=$('axisRows');DATA.axes.forEach(r=>{const tr=document.createElement('tr');if(r.design)tr.className='pick';const ok=r.days===r.total&&r.off!=null;
+    tr.innerHTML='<th scope="row">'+r.az+' °/min</th><td>'+r.el+' °/min</td><td class="nw"><span class="meter"><i style="width:'+100*r.days/r.total+'%"></i></span> '+r.days+' of '+r.total+'</td><td>'+(ok?f1(r.off)+' h':'n/a')+'</td><td>'+(ok?f2(r.loss)+' %':'n/a')+'</td>';ab.appendChild(tr);});
+  const rb=$('routeRows');DATA.routes.forEach(r=>{const tr=document.createElement('tr');
+    tr.innerHTML='<th scope="row">'+r.season+'</th><td>'+r.sun+'</td><td>'+r.A.days+' days, '+f1(r.A.off)+' h, '+f2(r.A.loss)+' %</td><td>'+r.A.fail+'</td><td>'+r.B.days+' days, '+f1(r.B.off)+' h, '+f2(r.B.loss)+' %</td><td>'+r.B.fail+'</td>';rb.appendChild(tr);});
+}
+let ALT1=null,ALT2=null;
+function redrawAll(){cssCache={};PM.key='';b1Draw();drawSeason();ALT1.draw();ALT1.curve();ALT2.draw();ALT2.curve();}
+function init(){
+  fill();
+  const sel=$('season');for(let i=0;i<6;i++){const o=document.createElement('option');o.value=i;o.textContent=(SEASON0+i)+'/'+String(SEASON0+i+1).slice(2);sel.appendChild(o);}
+  b1Sync();b1Day();b1Stats();
+  $('day').addEventListener('input',e=>{B1.day=+e.target.value;b1DayChanged();});
+  $('season').addEventListener('change',e=>{B1.season=+e.target.value;b1DayChanged();});
+  $('min').addEventListener('input',e=>{B1.m=+e.target.value;if(B1.playing)b1Stop();b1Draw();});
+  document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change',()=>{B1.mode=+r.value;b1Draw();}));
+  $('play').addEventListener('click',b1Play);
+  document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{b1Stop();B1.day=+b.dataset.day;b1Day();
+    const q=B1.stats;B1.m=q.m0!=null?Math.round(q.m0+0.3*(q.m1-q.m0)):0;b1Sync();b1Stats();PM.key='';b1Draw();}));
+  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.view==='top'){B1.V.yaw=0;B1.V.tilt=90;}else{B1.V.yaw=-32;B1.V.tilt=38;}b1Draw();}));
+  dragView($('c1'),B1.V,b1Draw);
+  const cd=$('c1d');let dragging=false;const setM=ev=>{const r=cd.getBoundingClientRect(),q=b1Geo;B1.m=clamp(((ev.clientX-r.left-q.L)/(q.Wc-q.L-q.R))*2*MH-MH,-MH,MH);$('min').value=B1.m;if(B1.playing)b1Stop();b1Draw();};
+  cd.addEventListener('pointerdown',e=>{dragging=true;cd.setPointerCapture(e.pointerId);setM(e);});cd.addEventListener('pointermove',e=>{if(dragging)setM(e);});
+  cd.addEventListener('pointerup',()=>{dragging=false;});cd.addEventListener('pointercancel',()=>{dragging=false;});
+  ALT1=makeAlt('c2',{kind:'pitch',start:1.70,day:111,curve:DATA.pitch,ticks:[1.7,1.8,1.9,2.0,2.1,2.2,2.3],fmt:v=>v.toFixed(2)+' m',xlabel:'Distance between neighbouring pivots',
+    extra:v=>{$('c2area').textContent='× '+f2((v/P0)**2);$('c2move').textContent=f2(1.5*(v-P0))+' m';}});
+  ALT2=makeAlt('c3',{kind:'lift',start:0.30,day:80,curve:DATA.lift,ticks:[0,0.3,0.6,0.9,1.2,1.5],fmt:v=>v.toFixed(2)+' m',xlabel:'Lift of every second panel',
+    extra:v=>{}});
+  ALT1.all();ALT2.all();drawSeason();b1Draw();
+  $('cSeason').addEventListener('pointermove',seasonHover);$('cSeason').addEventListener('pointerleave',hideTip);
+  let rz=0;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(redrawAll,80);});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+  new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  window.LCPAVOID={sun,ctrl,dayContext,solarNoon,axes,clashPair,clash4,gap4,MAP,B1,b1Draw,b1DayChanged,dayT0,scanDay};
+}
+init();
+}
+
+</script>
+</body>
+</html>

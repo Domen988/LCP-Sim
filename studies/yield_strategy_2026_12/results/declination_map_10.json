@@ -1,0 +1,11 @@
+{
+ "v_motor": 10.0,
+ "v_plan": 8.0,
+ "rows": 283,
+ "rows_with_avoidance": 269,
+ "rows_infeasible": 0,
+ "table_rows": 23145,
+ "dec_first_avoid": -10.38324453956775,
+ "build_s": 394.04413199424744,
+ "empty_rows_at_edge": 14
+}
